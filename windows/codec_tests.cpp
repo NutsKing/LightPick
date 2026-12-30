@@ -10,6 +10,8 @@ int main(int argc, char **argv) {
       assert(lp::bundledFrame(argv[i], thumb, pic));
       assert(pic.pixels.size() == 4ull * pic.width * pic.height &&
              !pic.pixels.empty());
+      if (i == 2)
+        assert(pic.details.webpFrames == 1);
       if (i == 1)
         assert(pic.width == (thumb ? 320 : 1280) &&
                pic.height == (thumb ? 212 : 854));

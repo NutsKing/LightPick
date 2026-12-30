@@ -20,3 +20,4 @@
 
 #include "embedded.hpp"
 #include "player.hpp"
+#include "clipboard.hpp"

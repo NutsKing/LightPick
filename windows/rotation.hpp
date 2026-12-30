@@ -5,7 +5,12 @@
 #include <vector>
 namespace lp {
 enum class MovieKind { Still, Sequence, Embedded, WebP };
+struct MediaDetails {
+  bool heif=false;
+  unsigned webpFrames=0;
+};
 struct DIB {
+  MediaDetails details;
   MovieKind movie = MovieKind::Still;
   int w = 0, h = 0, sourceWidth = 0, sourceHeight = 0;
   std::vector<unsigned char> data;
@@ -23,6 +28,7 @@ inline Image rotated(const Image &input, int turns) {
     return {};
   auto out = std::make_shared<DIB>();
   out->movie = input->movie;
+  out->details = input->details;
   out->w = q % 2 ? h : w;
   out->h = q % 2 ? w : h;
   out->sourceWidth = q % 2 ? input->sourceHeight : input->sourceWidth;

@@ -12,6 +12,7 @@
 
 namespace lp {
 struct Rgba {
+  MediaDetails details;
   MovieKind movie = MovieKind::Still;
   int width = 0, height = 0;
   std::vector<uint8_t> pixels;
@@ -30,14 +31,20 @@ struct Rgba {
 };
 
 inline bool webpFrame(const std::vector<uint8_t> &data, Rgba &result) {
+  result.details = {};
   result.movie = MovieKind::Still;
   WebPBitstreamFeatures info{};
   if (WebPGetFeatures(data.data(), data.size(), &info) != VP8_STATUS_OK ||
       !result.init(info.width, info.height))
     return false;
-  if (!info.has_animation)
-    return WebPDecodeRGBAInto(data.data(), data.size(), result.pixels.data(),
-                              result.pixels.size(), info.width * 4) != nullptr;
+  if (!info.has_animation) {
+    bool ok =
+        WebPDecodeRGBAInto(data.data(), data.size(), result.pixels.data(),
+                           result.pixels.size(), info.width * 4) != nullptr;
+    if (ok)
+      result.details.webpFrames = 1;
+    return ok;
+  }
   result.movie = MovieKind::WebP;
   WebPData bytes{data.data(), data.size()};
   using Anim =
@@ -51,6 +58,7 @@ inline bool webpFrame(const std::vector<uint8_t> &data, Rgba &result) {
       meta.canvas_height != unsigned(info.height) ||
       !WebPAnimDecoderGetNext(dec.get(), &frame, &timestamp) || !frame)
     return false;
+  result.details.webpFrames = meta.frame_count;
   if (meta.frame_count < 2)
     result.movie = MovieKind::Still;
   std::memcpy(result.pixels.data(), frame, result.pixels.size());
@@ -66,6 +74,7 @@ inline bool heicFrame(const std::vector<uint8_t> &data, bool thumb,
   if (!ctx)
     return false;
   heif_context_set_max_decoding_threads(ctx.get(), thumb ? 1 : 3);
+  result.details = {};
   auto clip = embeddedMovie(data);
   result.movie = clip.len ? MovieKind::Embedded : MovieKind::Still;
   // A second ftyp may make the HEIF parser reject the entire container.
@@ -74,6 +83,7 @@ inline bool heicFrame(const std::vector<uint8_t> &data, bool thumb,
                                                  nullptr)
           .code != heif_error_Ok)
     return false;
+  result.details.heif = true;
   if (visualTrack(ctx.get()))
     result.movie = MovieKind::Sequence;
 

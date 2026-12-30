@@ -57,6 +57,33 @@ int main() {
   assert(!q.load(bad));
   std::istringstream legacy("0 1");
   assert(q.load(legacy) && !q.advance && q.minimal && q.rail && q.header);
+  for (int screen : {ViewerScreen, CheckScreen}) {
+    assert(q.find(Ctrl + 'C', screen) == CopyPicture);
+    assert(q.find('C', screen) == Deck);
+    assert(q.find('I', screen) == PictureInfo);
+  }
+  assert(q.find(Ctrl + 'C', GroupScreen) == None &&
+         q.find(Ctrl + 'C', StartScreen) == None);
+  for (bool collision : {false, true}) {
+    Prefs previous;
+    previous.keys[TagUp] = collision ? Ctrl + 'C' : 'W';
+    previous.keys[TagDown] = collision ? 'I' : 'S';
+    std::stringstream old;
+    old << "0 1 LP13 0 0 1 1 1\n";
+    for (int i = 0; i < CopyPicture; ++i)
+      old << previous.keys[i] << ' ';
+    Prefs imported;
+    assert(imported.load(old) && imported.valid() && imported.minimal &&
+           !imported.rail && imported.deck);
+    for (int i = 0; i < CopyPicture; ++i)
+      assert(imported.keys[i] == previous.keys[i]);
+    assert((imported.keys[CopyPicture] == Ctrl + 'C') != collision);
+    assert((imported.keys[PictureInfo] == 'I') != collision);
+    imported.keys[CopyPicture] = Ctrl + Shift + 'X';
+    std::stringstream updated;
+    imported.save(updated);
+    assert(q.load(updated) && q.keys == imported.keys);
+  }
   WheelInput wheel;
   assert(wheel.feed(120, false) == -1 && wheel.feed(-120, false) == 1);
   assert(wheel.feed(-240, true) == -2 && wheel.feed(120, true) == 1);

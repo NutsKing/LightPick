@@ -50,6 +50,8 @@ enum Action {
   RotateCW,
   RotateCCW,
   ResetAngle,
+  CopyPicture,
+  PictureInfo,
   ActionCount,
   None
 };
@@ -58,40 +60,43 @@ struct Binding {
   const wchar_t *name;
   int key, screen;
 };
-constexpr Binding defaults[] = {{L"上一张", 37, 10},
-                                {L"下一张", 39, 10},
-                                {L"上键组", 38, 2},
-                                {L"下键组", 40, 2},
-                                {L"撤销打标", Ctrl + 'Z', 2},
-                                {L"下一张未审核", 'N', 2},
-                                {L"第一张", 36, 10},
-                                {L"最后一张", 35, 10},
-                                {L"放大 / 适屏", 32, 2},
-                                {L"自动翻页", 'A', 2},
-                                {L"顶部信息栏", 'H', 2},
-                                {L"左侧缩略图", 'T', 10},
-                                {L"卡片模式", 'C', 10},
-                                {L"沉浸模式", 9, 2},
-                                {L"全屏", 122, 15},
-                                {L"设置", Ctrl + 188, 15},
-                                {L"操作指引", 112, 15},
-                                {L"打开文件夹", Ctrl + 'O', 3},
-                                {L"刷新文件夹", 116, 2},
-                                {L"整理照片", 13, 2},
-                                {L"返回 / 退出", 27, 15},
-                                {L"整理 · 上一组", 38, 4},
-                                {L"整理 · 下一组", 40, 4},
-                                {L"整理 · 保留", 37, 4},
-                                {L"整理 · 待删", 39, 4},
-                                {L"整理 · 切换", 32, 4},
-                                {L"整理 · 继续", 13, 4},
-                                {L"复核 · 放大", 'Z', 8},
-                                {L"复核 · 排除", 32, 8},
-                                {L"复核 · 确认", 13, 8},
-                                {L"首页 · 继续", 13, 1},
-                                {L"顺时针旋转", 'R', 10},
-                                {L"逆时针旋转", Shift + 'R', 10},
-                                {L"恢复原方向", '0', 10}};
+constexpr Binding defaults[] = {
+    {L"上一张", 37, 10},
+    {L"下一张", 39, 10},
+    {L"上键组", 38, 2},
+    {L"下键组", 40, 2},
+    {L"撤销打标", Ctrl + 'Z', 2},
+    {L"下一张未审核", 'N', 2},
+    {L"第一张", 36, 10},
+    {L"最后一张", 35, 10},
+    {L"放大 / 适屏", 32, 2},
+    {L"自动翻页", 'A', 2},
+    {L"顶部信息栏", 'H', 2},
+    {L"左侧缩略图", 'T', 10},
+    {L"卡片模式", 'C', 10},
+    {L"沉浸模式", 9, 2},
+    {L"全屏", 122, 15},
+    {L"设置", Ctrl + 188, 15},
+    {L"操作指引", 112, 15},
+    {L"打开文件夹", Ctrl + 'O', 3},
+    {L"刷新文件夹", 116, 2},
+    {L"整理照片", 13, 2},
+    {L"返回 / 退出", 27, 15},
+    {L"整理 · 上一组", 38, 4},
+    {L"整理 · 下一组", 40, 4},
+    {L"整理 · 保留", 37, 4},
+    {L"整理 · 待删", 39, 4},
+    {L"整理 · 切换", 32, 4},
+    {L"整理 · 继续", 13, 4},
+    {L"复核 · 放大", 'Z', 8},
+    {L"复核 · 排除", 32, 8},
+    {L"复核 · 确认", 13, 8},
+    {L"首页 · 继续", 13, 1},
+    {L"顺时针旋转", 'R', 10},
+    {L"逆时针旋转", Shift + 'R', 10},
+    {L"恢复原方向", '0', 10},
+    {L"复制图片文件", Ctrl + 'C', ViewerScreen | CheckScreen},
+    {L"图片信息", 'I', ViewerScreen | CheckScreen}};
 static_assert(sizeof(defaults) / sizeof(Binding) == ActionCount);
 inline bool assignable(int k) {
   int b = k & 255;
@@ -131,7 +136,7 @@ struct Prefs {
     return true;
   }
   void save(std::ostream &out) const {
-    out << advance << " " << minimal << " LP13 " << header << " " << rail << " "
+    out << advance << " " << minimal << " LP15 " << header << " " << rail << " "
         << deck << " " << motion << " " << invert << "\n";
     for (int k : keys)
       out << k << " ";
@@ -143,12 +148,30 @@ struct Prefs {
       return false;
     std::string version;
     if (in >> version) {
-      if (version != "LP13" ||
+      if ((version != "LP13" && version != "LP15") ||
           !(in >> q.header >> q.rail >> q.deck >> q.motion >> q.invert))
         return false;
-      for (int &k : q.keys)
-        if (!(in >> k))
+      const int stored = version == "LP13" ? CopyPicture : ActionCount;
+      for (int i = 0; i < stored; ++i)
+        if (!(in >> q.keys[i]))
           return false;
+      // Preserve older custom bindings, even if they took a new default.
+      for (int i = stored; i < ActionCount; ++i) {
+        if (q.conflict(i, q.keys[i]) == None)
+          continue;
+        for (int chord = Ctrl + Shift + 'A'; chord <= Ctrl + Shift + 'Z';
+             ++chord)
+          if (q.conflict(i, chord) == None) {
+            q.keys[i] = chord;
+            break;
+          }
+        if (q.conflict(i, q.keys[i]) != None)
+          for (int chord = Ctrl + 'A'; chord <= Ctrl + 'Z'; ++chord)
+            if (q.conflict(i, chord) == None) {
+              q.keys[i] = chord;
+              break;
+            }
+      }
       if (!q.valid())
         return false;
     }

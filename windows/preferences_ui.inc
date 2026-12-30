@@ -111,6 +111,10 @@ void settingsView() {
                                         : L"上滚上一张，下滚下一张") +
                              L"。也可按 " + shortcut(Prev) + L" 和 " +
                              shortcut(Next)},
+        {L"复制原文件",
+         shortcut(CopyPicture) + L" 复制，去目标文件夹按 Ctrl + V 粘贴"},
+        {L"图片信息",
+         shortcut(PictureInfo) + L" 查看尺寸、文件大小和动态内容识别结果"},
         {L"两组标记", shortcut(TagUp) + L" 加入金色组，" + shortcut(TagDown) +
                           L" 加入紫色组。重复取消，反向换组"},
         {L"撤销与跳转", shortcut(UndoTag) + L" 回到上次打标的照片，" +
@@ -140,7 +144,7 @@ void settingsView() {
         {L"支持格式", L"JPG、PNG、HEIC、WebP 等。跳过相机 RAW"},
         {L"设置与帮助", shortcut(Settings) + L" 设置，" + shortcut(Help) +
                             L" 查看指引。Esc 随时返回"},
-        {L"LightPick 1.4",
+        {L"LightPick 1.5",
          L"内置 libheif、libde265 (LGPL v3+) 和 libwebp (BSD)，许可见源码包"}};
     int rows = clamp((foot - y) / p(47), 4, 13);
     pageLimit = (int(help.size()) - 1) / rows;

@@ -60,6 +60,7 @@ inline Image decode(IWICImagingFactory *f, const fs::path &path, int level) {
     return {};
   auto pic = make_shared<DIB>();
   pic->movie = rgba.movie;
+  pic->details = rgba.details;
   pic->sourceWidth = rotate >= 5 ? h : w;
   pic->sourceHeight = rotate >= 5 ? w : h;
   if (level == 0 && frame) {

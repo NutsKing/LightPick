@@ -223,6 +223,65 @@ void wheelMove(int delta) {
     redraw();
   }
 }
+void copyPicture() {
+  if (!ready || !total() || mode == Groups) {
+    note(L"图片尚未显示，未复制");
+    return;
+  }
+  const auto &file = a.files[index()];
+  if (!file.same()) {
+    note(L"文件已变更或无法访问，请重新打开文件夹");
+    return;
+  }
+  if (copyOriginal(win, file.file))
+    note(L"已复制图片文件", 1250);
+  else
+    note(L"写入剪贴板失败，请重试");
+}
+void pictureInfo() {
+  if (!total() || mode == Groups)
+    return;
+  auto im = loader->get(imageKey(index(), 1));
+  if (!im || !ready) {
+    note(L"图片尚未显示");
+    return;
+  }
+  const auto &file = a.files[index()];
+  wstring msg = file.file.filename().wstring() + L"\n\n";
+  if (im->details.webpFrames)
+    msg += L"WebP  ·  " + to_wstring(im->details.webpFrames) + L" 帧";
+  else if (im->details.heif)
+    msg += L"HEIF / HEIC";
+  else
+    msg += file.file.extension().wstring() + L"  ·  Windows 解码";
+  msg += L"\n" + to_wstring(im->sourceWidth) + L" × " +
+         to_wstring(im->sourceHeight) + L" 像素  ·  " + to_wstring(file.bytes) +
+         L" 字节\n\n";
+  switch (im->movie) {
+  case MovieKind::Sequence:
+    msg += L"已检测到 HEIF 动态序列";
+    break;
+  case MovieKind::Embedded:
+    msg += L"已检测到内嵌视频，播放依赖系统解码器";
+    break;
+  case MovieKind::WebP:
+    msg += L"已检测到动态 WebP";
+    break;
+  default:
+    if (im->details.webpFrames == 1)
+      msg += L"仅有一帧静态图像";
+    else if (im->details.heif)
+      msg += L"未检测到支持的动态序列或内嵌视频";
+    else
+      msg += L"当前使用静态预览";
+  }
+  if (im->movie != MovieKind::Still)
+    msg += L"\n静止后单击大图可重播";
+  modal = true;
+  MessageBoxW(win, msg.c_str(), L"图片信息", MB_OK);
+  modal = false;
+  redraw();
+}
 void doAction(Action op) {
   if (op == None)
     return;
@@ -245,6 +304,12 @@ void doAction(Action op) {
     return;
   }
   switch (op) {
+  case CopyPicture:
+    copyPicture();
+    break;
+  case PictureInfo:
+    pictureInfo();
+    break;
   case Full:
     if (minimal)
       focusMode(false);
@@ -423,6 +488,11 @@ void menu(POINT pt) {
     AppendMenuW(popup, MF_STRING | (checked ? MF_CHECKED : 0), op + 1,
                 title.c_str());
   };
+  if (a.size() && mode != Groups) {
+    item(CopyPicture, L"复制图片文件");
+    item(PictureInfo, L"图片信息");
+    AppendMenuW(popup, MF_SEPARATOR, 0, nullptr);
+  }
   item(Pick, L"打开文件夹");
   item(UndoTag, L"撤销打标");
   item(Organize, L"整理照片");

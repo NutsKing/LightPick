@@ -16,6 +16,8 @@ int main(int argc, char **argv) {
     assert(bundledFrame(argv[2], false, still) &&
            still.movie == MovieKind::Still);
     assert(bundledFrame(argv[3], false, web) && web.movie == MovieKind::WebP);
+    assert(anim.details.heif && still.details.heif &&
+           web.details.webpFrames == 8);
     auto bytes = readPicture(argv[2]), mp4 = readPicture(argv[4]);
     assert(!embeddedMovie(bytes).len && mp4.size() > 24);
     size_t start = bytes.size();
