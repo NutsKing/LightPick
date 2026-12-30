@@ -28,15 +28,31 @@ inline int orientation(IWICBitmapFrameDecode *frame) {
   }
   return 0;
 }
-inline Image decode(IWICImagingFactory *f, const fs::path &path, int level) {
-  if (!f)
+inline Image decode(IWICImagingFactory *f, const fs::path &path, int level,
+                    std::atomic_bool *cancel) {
+  if (!f || cancel->load())
     return {};
   Rgba rgba;
   ComPtr<IWICBitmapDecoder> decoder;
   ComPtr<IWICBitmapFrameDecode> frame;
   ComPtr<IWICBitmapSource> source;
   int rotate = 0;
-  if (bundledFrame(path, level == 0, rgba)) {
+  if (bundledFrame(path, level == 0, rgba, cancel)) {
+    if (cancel->load())
+      return {};
+    // Skip the WIC bitmap copy and format converter at native resolution.
+    const int limit = level == 0 ? 180 : level == 1 ? 3000 : 16000;
+    if (std::max(rgba.width, rgba.height) <= limit &&
+        uint64_t(rgba.width) * rgba.height <= 32000000) {
+      auto pic = std::make_shared<DIB>();
+      pic->movie = rgba.movie;
+      pic->details = rgba.details;
+      pic->w = pic->sourceWidth = rgba.width;
+      pic->h = pic->sourceHeight = rgba.height;
+      pic->data = std::move(rgba.pixels);
+      displayPixels(*pic);
+      return pic;
+    }
     ComPtr<IWICBitmap> memory;
     if (FAILED(f->CreateBitmapFromMemory(
             rgba.width, rgba.height, GUID_WICPixelFormat32bppRGBA,
@@ -46,6 +62,8 @@ inline Image decode(IWICImagingFactory *f, const fs::path &path, int level) {
     source = memory;
     std::vector<uint8_t>().swap(rgba.pixels);
   } else {
+    if (cancel->load())
+      return {};
     if (FAILED(f->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ,
                                             WICDecodeMetadataCacheOnDemand,
                                             &decoder)) ||
@@ -95,6 +113,8 @@ inline Image decode(IWICImagingFactory *f, const fs::path &path, int level) {
                                    (WICBitmapTransformOptions)flags[rotate])))
       source = turn;
   }
+  if (cancel->load())
+    return {};
   ComPtr<IWICFormatConverter> convert;
   if (FAILED(f->CreateFormatConverter(&convert)) ||
       FAILED(convert->Initialize(source.Get(), GUID_WICPixelFormat32bppPBGRA,
@@ -136,7 +156,7 @@ class Loader : public LoadQueue {
     run(
         small,
         [&](const Request &req) {
-          return decode(f.Get(), req.file, req.key.level);
+          return decode(f.Get(), req.file, req.key.level, req.cancelled.get());
         },
         [&](Key k) {
           PostMessageW(wnd, ImageReady, k.epoch, small ? -1 : k.index);

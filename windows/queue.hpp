@@ -5,6 +5,8 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <atomic>
+#include <cmath>
 #include <thread>
 #include <tuple>
 #include <cstdint>
@@ -20,7 +22,47 @@ struct Key {
 struct Request {
   Key key;
   std::filesystem::path file;
+  std::shared_ptr<std::atomic_bool> cancelled{};
 };
+// Use an already oriented preview for the filmstrip. Do not retain the full
+// pixel buffer in the thumbnail cache. Four samples per axis limit aliasing.
+inline Image railPreview(const Image &src) {
+  if (!src || src->w <= 0 || src->h <= 0 ||
+      src->data.size() != size_t(src->w) * src->h * 4)
+    return {};
+  auto out = std::make_shared<DIB>();
+  double factor = std::min(1., 180. / std::max(src->w, src->h));
+  out->w = std::max(1, int(std::round(src->w * factor)));
+  out->h = std::max(1, int(std::round(src->h * factor)));
+  out->sourceWidth = src->sourceWidth;
+  out->sourceHeight = src->sourceHeight;
+  out->details = src->details;
+  out->movie = src->movie;
+  if (factor == 1) {
+    out->data = src->data;
+    return out;
+  }
+  out->data.resize(size_t(out->w) * out->h * 4);
+  int taps = std::clamp(int(1 / factor + .5), 2, 4);
+  for (int y = 0; y < out->h; ++y)
+    for (int x = 0; x < out->w; ++x) {
+      int sum[3]{};
+      for (int j = 0; j < taps; ++j) {
+        int sy = ((2 * (y * taps + j) + 1) * src->h) / (2 * out->h * taps);
+        for (int i = 0; i < taps; ++i) {
+          int sx = ((2 * (x * taps + i) + 1) * src->w) / (2 * out->w * taps);
+          const auto *pix = &src->data[4 * (size_t(sy) * src->w + sx)];
+          for (int c = 0; c < 3; c++)
+            sum[c] += pix[c];
+        }
+      }
+      auto *dst = &out->data[4 * (y * out->w + x)];
+      for (int c = 0; c < 3; c++)
+        dst[c] = uint8_t(sum[c] / (taps * taps));
+      dst[3] = 255;
+    }
+  return out;
+}
 // The first request is the screen image. Other jobs for the same index
 // (e.g. original resolution) are foreground too. Never speculate in both
 // full-size slots. A slow prefetch must leave a route to the current photo.
@@ -31,7 +73,8 @@ class LoadQueue {
   };
   std::map<Key, Entry> cache;
   std::vector<Request> jobs;
-  std::set<Key> active, wanted, pinned;
+  std::map<Key, std::shared_ptr<std::atomic_bool>> active;
+  std::set<Key> wanted, pinned;
   std::mutex guard;
   std::condition_variable wake;
   bool stop = false;
@@ -60,7 +103,7 @@ class LoadQueue {
       return true;
     bool occupied = false;
     for (const auto &k : active)
-      if (k.level != 0)
+      if (k.first.level != 0)
         occupied = true;
     for (auto it = jobs.begin(); it != jobs.end(); ++it) {
       Key key = it->key;
@@ -68,9 +111,28 @@ class LoadQueue {
         continue;
       if (!small && occupied && key.index != focus)
         continue;
+      if (small) {
+        Key big = key;
+        big.level = 1;
+        // Allow other thumbnails to proceed while the full preview decodes.
+        auto ext = it->file.extension().u8string();
+        for (char &c : ext)
+          if (c >= 'A' && c <= 'Z')
+            c += 'a' - 'A';
+        bool expensive = ext == ".heic" || ext == ".heif" || ext == ".heics" ||
+                         ext == ".heifs" || ext == ".hif" || ext == ".webp";
+        if (expensive &&
+            (active.count(big) ||
+             (!cache.count(big) && wanted.count(big) &&
+              std::any_of(jobs.begin(), jobs.end(), [&](const Request &r) {
+                return !(big < r.key) && !(r.key < big);
+              }))))
+          continue;
+      }
       req = std::move(*it);
       jobs.erase(it);
-      active.insert(key);
+      req.cancelled = std::make_shared<std::atomic_bool>(false);
+      active.emplace(key, req.cancelled);
       return true;
     }
     return false;
@@ -82,12 +144,16 @@ public:
     {
       std::lock_guard<std::mutex> l(guard);
       stop = true;
+      for (auto &job : active)
+        job.second->store(true);
     }
     wake.notify_all();
   }
   void clear(int value) {
     std::lock_guard<std::mutex> l(guard);
     epoch = value;
+    for (auto &job : active)
+      job.second->store(true);
     focus = -1;
     jobs.clear();
     cache.clear();
@@ -111,6 +177,9 @@ public:
         if (!cache.count(k) && !active.count(k))
           jobs.push_back(std::move(req));
       }
+      for (auto &job : active)
+        if (!wanted.count(job.first))
+          job.second->store(true);
       trim();
     }
     wake.notify_all();
@@ -129,7 +198,7 @@ public:
   void run(bool small, Decode decode, Notify notify) {
     for (;;) {
       Request req;
-      Image source;
+      Image source, preview;
       int prior = 0;
       {
         std::unique_lock<std::mutex> l(guard);
@@ -137,6 +206,13 @@ public:
         if (stop)
           return;
         Key sibling = req.key;
+        if (small) {
+          Key big = req.key;
+          big.level = 1;
+          auto hit = cache.find(big);
+          if (hit != cache.end())
+            preview = hit->second.data;
+        }
         for (int angle = 0; angle < 4; ++angle) {
           sibling.quarter = angle;
           auto hit = cache.find(sibling);
@@ -148,10 +224,20 @@ public:
         }
       }
       Image img;
+      auto start = clockMs();
+      bool fromCache = bool(source);
       try {
+        if (!source && preview) {
+          source = railPreview(preview);
+          prior = req.key.quarter;
+        }
         if (!source)
           source = decode(req);
         img = rotated(source, req.key.quarter - prior);
+        if (img && (!fromCache || img != source)) {
+          img->started = start;
+          img->finished = clockMs();
+        }
       } catch (...) {
       }
       bool deliver = false;
@@ -159,6 +245,15 @@ public:
         std::lock_guard<std::mutex> l(guard);
         active.erase(req.key);
         if (!stop && wanted.count(req.key) && req.key.epoch == epoch) {
+          if (req.cancelled->load()) {
+            // It was requested again while cancellation was in flight.
+            if (req.key.index == focus)
+              jobs.insert(jobs.begin(), std::move(req));
+            else
+              jobs.push_back(std::move(req));
+            wake.notify_all();
+            continue;
+          }
           if (img)
             bytes += img->data.size();
           cache[req.key] = {img, ++seq};

@@ -9,6 +9,7 @@
 #include <memory>
 #include <vector>
 #include <cstring>
+#include <atomic>
 
 namespace lp {
 struct Rgba {
@@ -65,7 +66,7 @@ inline bool webpFrame(const std::vector<uint8_t> &data, Rgba &result) {
   return true;
 }
 inline bool heicFrame(const std::vector<uint8_t> &data, bool thumb,
-                      Rgba &result) {
+                      Rgba &result, std::atomic_bool *cancel = nullptr) {
   using Context = std::unique_ptr<heif_context, decltype(&heif_context_free)>;
   using Handle =
       std::unique_ptr<heif_image_handle, decltype(&heif_image_handle_release)>;
@@ -106,17 +107,31 @@ inline bool heicFrame(const std::vector<uint8_t> &data, bool thumb,
     return got;
   }
   Handle main(primary, heif_image_handle_release);
+  std::unique_ptr<heif_decoding_options, decltype(&heif_decoding_options_free)>
+      opt(heif_decoding_options_alloc(), heif_decoding_options_free);
+  if (!opt)
+    return false;
+  if (cancel) {
+    opt->progress_user_data = cancel;
+    opt->cancel_decoding = [](void *state) -> int {
+      return static_cast<std::atomic_bool *>(state)->load() ? 1 : 0;
+    };
+  }
   auto decodeOne = [&](heif_image_handle *item) {
+    if (cancel && cancel->load())
+      return false;
     if (!Rgba::bounded(heif_image_handle_get_width(item),
                        heif_image_handle_get_height(item)))
       return false;
     heif_image *raw = nullptr;
     if (heif_decode_image(item, &raw, heif_colorspace_RGB,
-                          heif_chroma_interleaved_RGBA, nullptr)
+                          heif_chroma_interleaved_RGBA, opt.get())
                 .code != heif_error_Ok ||
         !raw)
       return false;
     Picture picture(raw, heif_image_release);
+    if (cancel && cancel->load())
+      return false;
     size_t stride = 0;
     auto plane =
         heif_image_get_plane_readonly2(raw, heif_channel_interleaved, &stride);
@@ -144,7 +159,7 @@ inline bool heicFrame(const std::vector<uint8_t> &data, bool thumb,
   return decodeOne(primary);
 }
 inline bool bundledFrame(const std::filesystem::path &path, bool thumb,
-                         Rgba &image) {
+                         Rgba &image, std::atomic_bool *cancel = nullptr) {
   auto ext = path.extension().u8string();
   for (char &c : ext)
     if (c >= 'A' && c <= 'Z')
@@ -153,11 +168,11 @@ inline bool bundledFrame(const std::filesystem::path &path, bool thumb,
       ext != ".heics" && ext != ".heifs")
     return false;
   auto data = readPicture(path);
-  if (data.empty())
+  if (data.empty() || (cancel && cancel->load()))
     return false;
   if (ext == ".webp" ||
       (!memcmp(data.data(), "RIFF", 4) && !memcmp(data.data() + 8, "WEBP", 4)))
     return webpFrame(data, image);
-  return heicFrame(data, thumb, image);
+  return heicFrame(data, thumb, image, cancel);
 }
 } // namespace lp

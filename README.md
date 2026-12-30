@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="android/README.md">Android 1.2</a> ·
-  <a href="windows/README.md">Windows 1.5</a>
+  <a href="windows/README.md">Windows 1.6</a>
 </p>
 
 LightPick 是一款本地审片工具。打开相册或文件夹后，你可以连续翻看照片，只给少数照片打标。中途退出也没关系，下次打开同一组照片时，可以从上次的位置继续。
@@ -20,7 +20,7 @@ LightPick 是一款本地审片工具。打开相册或文件夹后，你可以�
 | 平台 | 系统要求 | 主要功能 | 源码与说明 |
 | --- | --- | --- | --- |
 | Android 1.2 | Android 11 及以上 | 手势打标、双指缩放、按相册续审、系统回收站 | [android/](android/) · [使用与构建](android/README.md) |
-| Windows 1.5 | Windows 10 1607 及以上，x64 | 滚轮翻页与缩放、动态照片、沉浸浏览、卡片模式、旋转和自定义快捷键 | [windows/](windows/) · [使用与构建](windows/README.md) |
+| Windows 1.6 | Windows 10 1607 及以上，x64 | 滚轮翻页与缩放、动态照片、沉浸浏览、卡片模式、旋转和自定义快捷键 | [windows/](windows/) · [使用与构建](windows/README.md) |
 
 两个客户端独立运行。照片和审片记录保存在本机，不需要账号，进度不跨设备同步。
 
@@ -59,7 +59,7 @@ Windows 版在本次启动后首次查看支持的动态 HEIC 或 WebP 时，自
 ## 图片与隐私
 
 - Android 通过 MediaStore 读取已授权的本地图片，格式支持取决于设备。
-- Windows 支持 JPEG、PNG、HEIC、WebP、GIF、BMP、TIFF 等常见格式。常见 HEIC 和 WebP 使用内置解码器，按 I 可以查看 WebP 帧数或 HEIC 动态内容识别结果。部分格式需要系统解码器。Windows 版跳过相机 RAW 文件和子文件夹。
+- Windows 支持 JPEG、PNG、HEIC、WebP、GIF、BMP、TIFF 等常见格式。常见 HEIC 和 WebP 使用内置解码器，按 I 可以查看首屏用时、WebP 帧数或 HEIC 动态内容识别结果。部分格式需要系统解码器。Windows 版跳过相机 RAW 文件和子文件夹。
 - 打标不会改写原图。Windows 的旋转角度单独保存在本地，原图像素和 EXIF 保持不变。
 
 ## 从源码构建
@@ -90,7 +90,7 @@ sh android/gradlew -p android :app:assembleDebug
 bash windows/build-linux.sh
 ```
 
-构建结果为 `windows/LightPick-Windows-1.5.exe`，可在 Windows x64 上直接运行。
+构建结果为 `windows/LightPick-Windows-1.6.exe`，可在 Windows x64 上直接运行。
 
 ## 开发与测试
 

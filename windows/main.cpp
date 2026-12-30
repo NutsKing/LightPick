@@ -67,6 +67,7 @@ struct App : Prefs {
        replayPending = false;
   ULONGLONG nextFrame = 0, waitingSince = 0;
   bool waitingPreview = false;
+  int64_t viewStart = 0, firstShown = 0;
   bool highDetail = false;
   RECT viewport{};
   WINDOWPLACEMENT saved{sizeof(WINDOWPLACEMENT)};
@@ -209,6 +210,8 @@ struct App : Prefs {
     movieKind = MovieKind::Still;
     checkedMovie = false;
     waitingSince = GetTickCount64();
+    viewStart = clockMs();
+    firstShown = 0;
     waitingPreview = false;
     manualScale = 1.;
     stopAnimation();

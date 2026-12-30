@@ -267,6 +267,7 @@ void viewer() {
       label(cx - p(12), cy - p(13), p(25), p(26), L"▶", accent, 14);
     }
     if (!ready && (!turnAt || GetTickCount64() - turnAt >= 62)) {
+      firstShown = clockMs();
       ready = true;
       seenAt = GetTickCount64();
     }

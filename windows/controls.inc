@@ -277,6 +277,21 @@ void pictureInfo() {
   }
   if (im->movie != MovieKind::Still)
     msg += L"\n静止后单击大图可重播";
+  if (firstShown && im->finished && viewStart) {
+    auto wait = std::max<int64_t>(0, im->started - viewStart);
+    auto load =
+        std::max<int64_t>(0, im->finished - std::max(im->started, viewStart));
+    auto draw =
+        std::max<int64_t>(0, firstShown - std::max(im->finished, viewStart));
+    msg += L"\n\n首屏用时  " +
+           to_wstring(std::max<int64_t>(0, firstShown - viewStart)) + L" 毫秒";
+    if (im->finished <= viewStart)
+      msg += L"  ·  已缓存";
+    else if (im->started < viewStart)
+      msg += L"  ·  已提前加载部分数据";
+    msg += L"\n排队 " + to_wstring(wait) + L"  ·  读取与解码 " +
+           to_wstring(load) + L"  ·  绘制 " + to_wstring(draw) + L"  (毫秒)";
+  }
   modal = true;
   MessageBoxW(win, msg.c_str(), L"图片信息", MB_OK);
   modal = false;

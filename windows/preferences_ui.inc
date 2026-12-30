@@ -144,7 +144,7 @@ void settingsView() {
         {L"支持格式", L"JPG、PNG、HEIC、WebP 等。跳过相机 RAW"},
         {L"设置与帮助", shortcut(Settings) + L" 设置，" + shortcut(Help) +
                             L" 查看指引。Esc 随时返回"},
-        {L"LightPick 1.5",
+        {L"LightPick 1.6",
          L"内置 libheif、libde265 (LGPL v3+) 和 libwebp (BSD)，许可见源码包"}};
     int rows = clamp((foot - y) / p(47), 4, 13);
     pageLimit = (int(help.size()) - 1) / rows;
