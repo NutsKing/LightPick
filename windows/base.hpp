@@ -17,3 +17,6 @@
 #include "imaging.hpp"
 #include "preferences.hpp"
 #include <dwmapi.h>
+
+#include "embedded.hpp"
+#include "player.hpp"

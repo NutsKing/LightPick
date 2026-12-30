@@ -1,9 +1,16 @@
+#include "zoom.hpp"
 #include "preferences.hpp"
 #include <cassert>
 #include <iostream>
 #include <sstream>
 using namespace lp;
 int main() {
+  assert(wheelScale(.5, .5, 120) == .6);
+  assert(wheelScale(.6, .5, -120) == .5);
+  assert(wheelScale(.49, .5, 120) == .5);
+  assert(wheelScale(16, .5, 120) == 16);
+  assert(anchored(0, 200, .5, .6, 2000, 1000) == -40);
+  assert(anchored(-40, 200, .6, .5, 2000, 1000) == 0);
   Prefs p;
   assert(p.valid() && p.header && p.rail && !p.minimal && !p.deck);
   for (int i = 0; i < ActionCount; i++)

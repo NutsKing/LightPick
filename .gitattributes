@@ -9,3 +9,6 @@ gradlew text eol=lf
 *.ico binary
 *.png binary
 windows/deps/** linguist-vendored
+*.webp binary
+*.heic binary
+*.mp4 binary

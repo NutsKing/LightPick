@@ -231,7 +231,9 @@ void viewer() {
   fill(left, top, width, height, RGB(7, 8, 10));
   bool known = false, large = false;
   Image im = loader->get(imageKey(i, 1), &known);
-  if (zoom) {
+  if (im)
+    autoMovie(im);
+  if (zoom && im && highDetail) {
     Image big = loader->get(imageKey(i, 2), &large);
     if (big)
       im = big;
@@ -241,10 +243,17 @@ void viewer() {
     }
   }
   if (im) {
-    if (zoom && large)
+    if (movieFrame) {
+      movieFrame->sourceWidth = im->sourceWidth;
+      movieFrame->sourceHeight = im->sourceHeight;
+      im = movieFrame;
+    }
+    if (zoom)
       bitmap(im, left, top, width, height, false, true);
     else if (deck && !zoom)
       cards(left, top, width, height, im);
+    else if (movieFrame)
+      bitmap(im, left, top, width, height);
     else {
       double fit = min(double(width) / im->w, double(height) / im->h);
       int tw = max(1, int(round(fit * im->w))),
@@ -252,17 +261,31 @@ void viewer() {
       renderFace(i, im, left + (width - tw) / 2, top + (height - th) / 2, tw,
                  th, 1., fit);
     }
+    if (movieKind != MovieKind::Still && !playing) {
+      int cx = w - p(24), cy = h - p(24);
+      dot(cx, cy, p(14), RGB(22, 25, 30));
+      label(cx - p(12), cy - p(13), p(25), p(26), L"▶", accent, 14);
+    }
     if (!ready && (!turnAt || GetTickCount64() - turnAt >= 62)) {
       ready = true;
       seenAt = GetTickCount64();
     }
   } else {
     ready = false;
-    if (known)
+    Image thumb =
+        waitingPreview && !known ? loader->get(imageKey(i, 0)) : Image{};
+    if (thumb) {
+      bitmap(thumb, left, top, width, height);
+      fill(left + width / 2 - p(87), h - p(48), p(174), p(32), surface, 9);
+      label(left + width / 2 - p(87), h - p(48), p(174), p(32),
+            L"缩略预览 · 正在载入", muted, 13);
+    } else if (known)
       label(left, top, width, height,
             L"无法读取 " + a.files[i].file.extension().wstring() +
                 L" 图片，状态未变，可继续翻页",
             muted, 15);
+    else if (waitingPreview)
+      label(left, top, width, height, L"正在载入图片，可以继续翻页", muted, 14);
     else
       for (int n = -1; n <= 1; n++)
         dot(left + width / 2 + n * p(13), top + height / 2, p(3),
@@ -284,9 +307,7 @@ void viewer() {
   if (zoom && head) {
     fill(left + p(12), top + p(12), p(96), p(30), surface, 7);
     label(left + p(12), top + p(12), p(96), p(30),
-          large ? (im && im->w == im->sourceWidth ? L"100%" : L"高清预览")
-                : L"载入大图…",
-          fg, 13);
+          to_wstring(max(1, int(round(100 * manualScale)))) + L"%", fg, 13);
   }
   pulseOverlay(left, top, width, height);
 }

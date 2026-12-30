@@ -1,6 +1,6 @@
 #pragma once
 #include "codecs.hpp"
-#include "rotation.hpp"
+#include "queue.hpp"
 #include <condition_variable>
 #include <deque>
 #include <map>
@@ -44,6 +44,7 @@ inline Image decode(IWICImagingFactory *f, const fs::path &path, int level) {
             &memory)))
       return {};
     source = memory;
+    std::vector<uint8_t>().swap(rgba.pixels);
   } else {
     if (FAILED(f->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ,
                                             WICDecodeMetadataCacheOnDemand,
@@ -58,6 +59,7 @@ inline Image decode(IWICImagingFactory *f, const fs::path &path, int level) {
       h > 100000 || uint64_t(w) * h > 350000000)
     return {};
   auto pic = make_shared<DIB>();
+  pic->movie = rgba.movie;
   pic->sourceWidth = rotate >= 5 ? h : w;
   pic->sourceHeight = rotate >= 5 ? w : h;
   if (level == 0 && frame) {
@@ -120,139 +122,40 @@ inline Image decode(IWICImagingFactory *f, const fs::path &path, int level) {
     }
   return pic;
 }
-struct Key {
-  int epoch, index, level, quarter;
-  bool operator<(const Key &k) const {
-    return tie(epoch, index, level, quarter) <
-           tie(k.epoch, k.index, k.level, k.quarter);
-  }
-};
-struct Request {
-  Key key;
-  fs::path file;
-};
-class Loader {
+class Loader : public LoadQueue {
   HWND wnd;
-  struct Entry {
-    Image data;
-    uint64_t used;
-  };
-  map<Key, Entry> cache;
-  thread worker, thumbs;
-  vector<Request> jobs;
-  mutex lock;
-  condition_variable wake;
-  bool stop = false;
-  int current = 0;
-  uint64_t seq = 0;
-  size_t bytes = 0;
-  void run(bool small) {
-    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+  std::thread primary, alternate, thumbs;
+  void work(bool small) {
+    HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if (small)
+      SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     ComPtr<IWICImagingFactory> f;
     CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
                      IID_PPV_ARGS(&f));
-    for (;;) {
-      Request req;
-      Image source;
-      int prior = 0;
-      {
-        unique_lock<mutex> l(lock);
-        wake.wait(l, [&] {
-          if (stop)
-            return true;
-          for (auto it = jobs.begin(); it != jobs.end(); ++it)
-            if ((it->key.level == 0) == small) {
-              req = *it;
-              jobs.erase(it);
-              return true;
-            }
-          return false;
+    run(
+        small,
+        [&](const Request &req) {
+          return decode(f.Get(), req.file, req.key.level);
+        },
+        [&](Key k) {
+          PostMessageW(wnd, ImageReady, k.epoch, small ? -1 : k.index);
         });
-        if (stop)
-          break;
-        if (cache.count(req.key))
-          continue;
-        Key sibling = req.key;
-        for (int angle = 0; angle < 4; angle++) {
-          sibling.quarter = angle;
-          auto hit = cache.find(sibling);
-          if (hit != cache.end() && hit->second.data) {
-            prior = angle;
-            source = hit->second.data;
-            break;
-          }
-        }
-      }
-      Image img;
-      try {
-        if (!source)
-          source = decode(f.Get(), req.file, req.key.level);
-        img = rotated(source, req.key.quarter - prior);
-      } catch (...) {
-      }
-      {
-        lock_guard<mutex> l(lock);
-        if (req.key.epoch != current || stop)
-          continue;
-        if (img)
-          bytes += img->data.size();
-        cache[req.key] = {img, ++seq};
-        while (bytes > 384ull * 1024 * 1024 || cache.size() > 240) {
-          auto least =
-              min_element(cache.begin(), cache.end(), [](auto &a, auto &b) {
-                return a.second.used < b.second.used;
-              });
-          if (least->second.data)
-            bytes -= least->second.data->data.size();
-          cache.erase(least);
-        }
-      }
-      PostMessageW(wnd, ImageReady, req.key.epoch, small ? -1 : req.key.index);
-    }
     f.Reset();
-    CoUninitialize();
+    if (SUCCEEDED(co))
+      CoUninitialize();
   }
 
 public:
   explicit Loader(HWND w) : wnd(w) {
-    worker = thread([this] { run(false); });
-    thumbs = thread([this] { run(true); });
+    primary = thread([this] { work(false); });
+    alternate = thread([this] { work(false); });
+    thumbs = thread([this] { work(true); });
   }
   ~Loader() {
-    {
-      lock_guard<mutex> l(lock);
-      stop = true;
-    }
-    wake.notify_all();
-    worker.join();
+    shutdown();
+    primary.join();
+    alternate.join();
     thumbs.join();
-  }
-  void clear(int epoch) {
-    lock_guard<mutex> l(lock);
-    current = epoch;
-    jobs.clear();
-    cache.clear();
-    bytes = 0;
-  }
-  void plan(vector<Request> list) {
-    {
-      lock_guard<mutex> l(lock);
-      jobs.clear();
-      for (auto &j : list)
-        if (!cache.count(j.key))
-          jobs.push_back(move(j));
-    }
-    wake.notify_all();
-  }
-  Image get(Key key, bool *known = nullptr) {
-    lock_guard<mutex> l(lock);
-    auto it = cache.find(key);
-    if (known)
-      *known = it != cache.end();
-    if (it == cache.end())
-      return {};
-    it->second.used = ++seq;
-    return it->second.data;
   }
 };
 } // namespace lp

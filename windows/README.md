@@ -1,4 +1,4 @@
-# LightPick 轻选 · Windows 1.3 · 沉浸审片
+# LightPick 轻选 · Windows 1.4 · 沉浸审片
 
 适用于 Windows 10 1607 及以上版本、Windows 11 的 x64 电脑。应用为单个 EXE，无需管理员权限，不上传图片。当前构建没有代码签名。建议先用一小份副本试走整理流程。
 
@@ -18,6 +18,8 @@
 | A | 切换打标后自动前进，默认开启。取消标记时停在当前图片 |
 | N | 跳到下一张未审核，找完末尾后从头继续找 |
 | Home / End | 首张 / 末张 |
+| Ctrl + 滚轮 | 以指针所在位置为中心缩放，越过适屏比例时先停在适屏，继续滚动可再缩小 |
+| 单击动态照片 | 出现 ▶ 后，单击大图重播一遍 |
 | 空格或双击 | 适屏和像素查看之间切换，放大后拖动平移 |
 | R / Shift + R / 0 | 顺时针 90° / 逆时针 90° / 恢复默认方向，复核时也可用 |
 | H / T | 分别显示或隐藏顶部信息栏、左侧缩略图 |
@@ -45,12 +47,21 @@
 
 **注意** 如果照片已导入 Lightroom，移动会改变路径，可能需要在 Lightroom 里重新定位。同名的不同格式图片各自独立，CR3、XMP 等不会被连带移动。文件大小或修改时间变更、文件被占用、链接或权限受限时可能跳过。对同一文件夹请只用一个窗口审片。
 
+## 动态照片与连续浏览
+
+支持单文件 HEIC、HEIF、HEICS、HEIFS、HIF 中可解码的 HEVC 定时图像序列，以及动态 WebP。识别到 HEIF 内的 mpvd 视频区或直接追加的独立 MP4 文件时，尝试调用 Windows Media Foundation 静音播放。播放依赖系统媒体组件与相应视频解码器。只有静态主图、缩略图或深度图的文件按静态照片查看。下载时已经丢失的视频无法从静态图还原。不会寻找外部 MOV 文件。
+
+- 每次启动后，第一次在主视图查看动态照片时播放一遍，播放结束后显示静态主图或第一帧。左右翻回时保持静止，单击大图重播。为了区分双击，重播会等待系统的双击判定时间。
+- 切换图片、打开设置或应用失去焦点会停止播放。邻图和缩略图不会自动播放。动态内容单文件上限为 256 MiB，单帧上限为 3200 万像素。无法播放时尽量保留静态显示。
+- 当前照片优先于邻图预读，两个大图解码线程和独立的缩略图线程同时工作。翻页时会清空已过期的排队请求，丢弃不再需要的解码结果。当前照片的预览和已请求的高清图不会被邻图缓存挤掉。
+- 大图加载超过约 350 毫秒时，如果已有缩略图就先展示，并标出加载状态。只展示缩略图时可以翻页，暂时不能打标，也不会计入已审核。慢盘和多个同时卡住的系统解码器仍可能引起等待。
+
 ## 格式和进度
 
 - 常见 HEIC、HEIF、HIF（HEVC 编码）和 WebP 使用内置解码器。如果读取失败，程序会再试 Windows WIC。
-- JPEG（JPG、JPEG、JPE、JFIF）、PNG、APNG、BMP、DIB、GIF、TIF、TIFF、ICO、AVIF、JXR、WDP、HDP 使用 Windows WIC。部分格式（如 AVIF）需要系统已安装对应解码器。多帧文件显示主图或第一帧。透明部分以灰色棋盘背景显示，不修改原图。
+- JPEG（JPG、JPEG、JPE、JFIF）、PNG、APNG、BMP、DIB、GIF、TIF、TIFF、ICO、AVIF、JXR、WDP、HDP 使用 Windows WIC。部分格式（如 AVIF）需要系统已安装对应解码器。上述 WIC 格式中的 GIF、APNG 和多页 TIFF 等显示主图或第一帧。透明部分以灰色棋盘背景显示，不修改原图。
 - 相机 RAW 文件（如 CR3、CR2、NEF、ARW、DNG）不参与扫描、计数或移动。按扩展名筛选，文件应使用正确的扩展名。已列入但无法读取的图片仍计入总数，保留原状态，不能直接打标。可以按方向键跳过，修复后按 F5 重试。
-- 与 Windows 版 1.0 至 1.2 共用进度目录。受支持格式的已有标记仍然有效，旧 RAW 记录自动忽略。
+- 与 Windows 版 1.0 至 1.3 共用进度目录。受支持格式的已有标记仍然有效，旧 RAW 记录自动忽略。
 - 适屏解码长边最多 3000 像素，放大解码最多 4800 万像素且长边最多 16000 像素。这个工具用于初筛，未实现显示器色彩管理。
 - 进度保存在 %LOCALAPPDATA%\LightPick，按文件夹路径区分，记录文件名、文件大小、修改时间、状态，包括最近查看位置。文件被重命名或修改后，可能按新照片处理。旋转、外观偏好和快捷键也在这里保存。移动整批照片后会重新扫描。
 
@@ -71,12 +82,15 @@ bash build-linux.sh
 ```sh
 g++ -std=c++17 -O2 tests.cpp -o tests && ./tests
 g++ -std=c++17 -O2 preferences_tests.cpp -o preferences_tests && ./preferences_tests
+g++ -std=c++17 -O2 -pthread queue_tests.cpp -o queue_tests && ./queue_tests
 ```
 
-使用带开发头文件的 libheif 1.23 和 libwebp 运行解码测试。下面的测试输入来自解压后的第三方源码。
+使用带开发头文件的 libheif 1.23 和 libwebp 运行解码测试。第一个测试读取解压后的第三方样本。其余测试使用 testdata 中的合成色条，验证 8 帧循环序列仅播放一遍、重播、中断、嵌入片段检测和 500 次交替解码。
 
 ```sh
 g++ -std=c++17 -O2 codec_tests.cpp -lheif -lwebpdemux -lwebp -o codec_tests && ./codec_tests deps/libheif-1.23.7/examples/example.heic deps/libwebp-1.6.0/examples/test.webp
+g++ -std=c++17 -O2 -pthread movie_tests.cpp -lheif -lwebpdemux -lwebp -o movie_tests && ./movie_tests testdata/loop.heic testdata/still.heic testdata/animation.webp testdata/motion.mp4
+g++ -std=c++17 -O2 -pthread mixed_tests.cpp -lheif -lwebpdemux -lwebp -o mixed_tests && ./mixed_tests testdata/loop.heic testdata/still.heic testdata/animation.webp
 ```
 
-以上测试不覆盖 Windows 界面、WIC、Windows 文件移动接口或特定设备的全部图片变体。
+以上测试不覆盖 Windows 界面、WIC、Media Foundation 播放、Windows 文件移动接口或特定设备的全部图片变体。

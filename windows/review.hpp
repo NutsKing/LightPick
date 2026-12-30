@@ -27,9 +27,9 @@ inline bool supported(string name) {
   for (auto &c : name)
     c = (char)tolower((unsigned char)c);
   static const unordered_set<string> types = {
-      ".jpg",  ".jpeg", ".jpe",  ".jfif", ".png",  ".apng", ".bmp",
-      ".dib",  ".gif",  ".tiff", ".tif",  ".heic", ".heif", ".hif",
-      ".webp", ".avif", ".jxr",  ".wdp",  ".hdp",  ".ico"};
+      ".jpg",  ".jpeg", ".jpe", ".jfif", ".png",   ".apng",  ".bmp",  ".dib",
+      ".gif",  ".tiff", ".tif", ".heic", ".heics", ".heifs", ".heif", ".hif",
+      ".webp", ".avif", ".jxr", ".wdp",  ".hdp",   ".ico"};
   return types.count(name) != 0;
 }
 inline bool natural(const string &a, const string &b) {

@@ -43,6 +43,9 @@ signing.properties
 /windows/tests
 /windows/preferences_tests
 /windows/codec_tests
+/windows/mixed_tests
+/windows/movie_tests
+/windows/queue_tests
 
 # Local review state and quarantine directories
 *.lp

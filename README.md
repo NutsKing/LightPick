@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="android/README.md">Android 1.2</a> ·
-  <a href="windows/README.md">Windows 1.3</a>
+  <a href="windows/README.md">Windows 1.4</a>
 </p>
 
 LightPick 是一款本地审片工具。打开相册或文件夹后，你可以连续翻看照片，只给少数照片打标。中途退出也没关系，下次打开同一组照片时，可以从上次的位置继续。
@@ -20,7 +20,7 @@ LightPick 是一款本地审片工具。打开相册或文件夹后，你可以�
 | 平台 | 系统要求 | 主要功能 | 源码与说明 |
 | --- | --- | --- | --- |
 | Android 1.2 | Android 11 及以上 | 手势打标、双指缩放、按相册续审、系统回收站 | [android/](android/) · [使用与构建](android/README.md) |
-| Windows 1.3 | Windows 10 1607 及以上，x64 | 滚轮翻页、沉浸浏览、卡片模式、旋转、自定义快捷键 | [windows/](windows/) · [使用与构建](windows/README.md) |
+| Windows 1.4 | Windows 10 1607 及以上，x64 | 滚轮翻页与缩放、动态照片、沉浸浏览、卡片模式、旋转和自定义快捷键 | [windows/](windows/) · [使用与构建](windows/README.md) |
 
 两个客户端独立运行。照片和审片记录保存在本机，不需要账号，进度不跨设备同步。
 
@@ -32,11 +32,13 @@ LightPick 是一款本地审片工具。打开相册或文件夹后，你可以�
 | 加入金色组 | 上滑 | ↑ |
 | 加入紫色组 | 下滑 | ↓ |
 | 取消标记 / 换组 | 再滑同一方向 / 滑相反方向 | 再按同一方向 / 按相反方向 |
-| 放大查看 | 双击或双指缩放 | 双击或空格 |
+| 放大查看 | 双击或双指缩放 | Ctrl + 滚轮缩放，双击或空格切换原始大小 |
 | 隐藏界面 | 轻点照片收起工具栏 | Tab 进入沉浸模式 |
 | 分组整理 | 点进度栏或「分组」 | Enter |
 
 进度条区分 **金色组、紫色组、已审未标记、未审核**。成功显示后停留约半秒，或显示后翻页，照片就会计入已审。预加载和邻图预览不改变审核状态。
+
+Windows 版在本次启动后首次查看支持的动态 HEIC 或 WebP 时，自动播放一遍，随后恢复静态图。右下角的 ▶ 表示可以单击大图重播。普通滚轮仍用于翻页，按住 Ctrl 滚动可围绕指针缩放。
 
 整理时，三个已审组默认全部保留。选择要移走的组后，可以逐张复核、排除例外，再确认操作。**未审核的照片始终留在原处。**
 
@@ -86,10 +88,10 @@ sh android/gradlew -p android :app:assembleDebug
 bash windows/build-linux.sh
 ```
 
-构建结果为 `windows/LightPick-Windows-1.3.exe`，可在 Windows x64 上直接运行。
+构建结果为 `windows/LightPick-Windows-1.4.exe`，可在 Windows x64 上直接运行。
 
 ## 开发与测试
 
 - [Android 测试与项目结构](android/README.md#二次开发) 包含分组逻辑、手势、进度恢复和旧版记录迁移测试。
-- [Windows 构建与测试](windows/README.md#从源码构建和测试) 包含文件筛选、批量移动、旋转、快捷键和图片解码测试。
+- [Windows 构建与测试](windows/README.md#从源码构建和测试) 包含文件筛选、批量移动、旋转、快捷键、缩放、加载队列、图片解码和动态播放测试。
 - Windows 版使用 libheif、libde265 和 libwebp。第三方许可见 [THIRD-PARTY.txt](windows/THIRD-PARTY.txt) 和各依赖源码包中的 `COPYING`。

@@ -98,6 +98,6 @@ void home() {
            [this] { open(last); });
     label(p(30), cy + p(166), w - p(60), p(26), last.wstring(), muted, 13);
   }
-  label(0, h - p(35), w, p(22), L"LightPick   1.3     ·     本地审片",
+  label(0, h - p(35), w, p(22), L"LightPick   1.4     ·     本地审片",
         RGB(118, 126, 142), 12);
 }

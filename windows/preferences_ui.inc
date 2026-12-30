@@ -126,7 +126,7 @@ void settingsView() {
                           L" 逆时针，" + shortcut(ResetAngle) +
                           L" 恢复。原文件保持不变"},
         {L"查看细节",
-         shortcut(ZoomPic) + L" 或双击放大，拖动平移，再次双击恢复"},
+         shortcut(ZoomPic) + L" 或双击切换原始大小，Ctrl + 滚轮缩放，拖动平移"},
         {L"批量整理", shortcut(Organize) + L" 进入整理。" + shortcut(GroupUp) +
                           L" / " + shortcut(GroupDown) + L" 选组，" +
                           shortcut(Leave) + L" 保留，" + shortcut(Quarantine) +
@@ -136,11 +136,11 @@ void settingsView() {
                           L" 打开最后确认窗口"},
         {L"找回照片", L"从原目录的 LightPick_待删_… 文件夹移回，再按 " +
                           shortcut(Refresh) + L" 刷新"},
-        {L"支持格式",
-         L"JPG、PNG、HEIC、WebP 等。跳过相机 RAW，多帧图片显示首帧"},
+        {L"动态照片", L"支持的 HEIC 和 WebP 首次查看播放一遍，静止后单击重播"},
+        {L"支持格式", L"JPG、PNG、HEIC、WebP 等。跳过相机 RAW"},
         {L"设置与帮助", shortcut(Settings) + L" 设置，" + shortcut(Help) +
                             L" 查看指引。Esc 随时返回"},
-        {L"LightPick 1.3",
+        {L"LightPick 1.4",
          L"内置 libheif、libde265 (LGPL v3+) 和 libwebp (BSD)，许可见源码包"}};
     int rows = clamp((foot - y) / p(47), 4, 13);
     pageLimit = (int(help.size()) - 1) / rows;

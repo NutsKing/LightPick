@@ -1,4 +1,5 @@
 #include "base.hpp"
+#include "zoom.hpp"
 using namespace lp;
 using namespace std;
 
@@ -55,7 +56,18 @@ struct App : Prefs {
   bool stripDirty = false;
   bool ready = false, zoom = false, drag = false, full = false;
   int panX = 0, panY = 0;
-  POINT down{};
+  POINT down{}, press{};
+  double manualScale = 1.;
+  unique_ptr<Player> player;
+  Image movieFrame;
+  MovieKind movieKind = MovieKind::Still;
+  unordered_set<string> played;
+  string movieKey;
+  bool playing = false, checkedMovie = false, clickCandidate = false,
+       replayPending = false;
+  ULONGLONG nextFrame = 0, waitingSince = 0;
+  bool waitingPreview = false;
+  bool highDetail = false;
   RECT viewport{};
   WINDOWPLACEMENT saved{sizeof(WINDOWPLACEMENT)};
   Mode mode = Browse;
@@ -132,7 +144,8 @@ struct App : Prefs {
     bi.biPlanes = 1;
     bi.biBitCount = 32;
     const double sx = double(width) / im->w, sy = double(height) / im->h;
-    double ratio = pixel ? 1. : (crop ? max(sx, sy) : min(sx, sy));
+    double ratio = pixel ? manualScale * im->sourceWidth / im->w
+                         : (crop ? max(sx, sy) : min(sx, sy));
     int dw = max(1, int(round(ratio * im->w))),
         dh = max(1, int(round(ratio * im->h)));
     int dx = x + (width - dw) / 2, dy = y + (height - dh) / 2;
@@ -166,8 +179,16 @@ struct App : Prefs {
       req.push_back({imageKey(i, level), a.files[i].file});
     };
     add(0, 1);
-    if (zoom)
-      add(0, 2);
+    highDetail = false;
+    if (zoom) {
+      auto base = loader->get(imageKey(index(), 1));
+      highDetail = !base || manualScale * base->sourceWidth > base->w + .5 ||
+                   manualScale * base->sourceHeight > base->h + .5;
+      if (base && base->w == base->sourceWidth && base->h == base->sourceHeight)
+        highDetail = false;
+      if (highDetail)
+        add(0, 2);
+    }
     add(1, 1);
     add(-1, 1);
     if (deck) {
@@ -184,6 +205,12 @@ struct App : Prefs {
     loader->plan(move(req));
   }
   void resetView() {
+    stopMovie();
+    movieKind = MovieKind::Still;
+    checkedMovie = false;
+    waitingSince = GetTickCount64();
+    waitingPreview = false;
+    manualScale = 1.;
     stopAnimation();
     buttons.clear();
     viewport = {};
@@ -191,7 +218,7 @@ struct App : Prefs {
     seenAt = 0;
     zoom = false;
     panX = panY = 0;
-    if (drag) {
+    if (GetCapture() == win) {
       drag = false;
       ReleaseCapture();
     }
@@ -254,6 +281,7 @@ struct App : Prefs {
     if (busy || dir.empty())
       return;
     stopAnimation();
+    stopMovie();
     busy = true;
     moving = false;
     failed = false;
@@ -306,6 +334,7 @@ struct App : Prefs {
     stopAnimation();
     if (busy)
       return;
+    stopMovie();
     modal = true;
     ComPtr<IFileOpenDialog> dialog;
     if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr,
@@ -334,6 +363,7 @@ struct App : Prefs {
     modal = false;
   }
   void groups() {
+    stopMovie();
     stopAnimation();
     if (mode == Browse && !viewed())
       return;
@@ -410,6 +440,7 @@ struct App : Prefs {
         msg += names[s] + L"    " + to_wstring(count[s]) + L" 张\n";
     msg += L"\n未审核和已排除的照片会留在原处。可在资源管理器中移回原文件夹。\n"
            L"\n确定移动？";
+    stopMovie();
     modal = true;
     int answer = MessageBoxW(win, msg.c_str(), L"确认整理",
                              MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING);
@@ -438,6 +469,7 @@ struct App : Prefs {
                                L" 张。\n\n" + batch.location.wstring();
     if (!failed && batch.skipped)
       msg += L"\n\n文件可能已变动、被占用或没有写入权限。";
+    stopMovie();
     modal = true;
     MessageBoxW(win, msg.c_str(), L"整理结果",
                 MB_OK | (failed ? MB_ICONWARNING : MB_ICONINFORMATION));
@@ -467,6 +499,7 @@ struct App : Prefs {
     }
     full = !full;
   }
+#include "playback.inc"
 #include "controls.inc"
 #include "appearance.inc"
 #include "preferences_ui.inc"
@@ -595,6 +628,11 @@ struct App : Prefs {
       hint.clear();
       redraw();
     }
+    if (!ready && !waitingPreview && inViewer() &&
+        GetTickCount64() - waitingSince >= 350) {
+      waitingPreview = true;
+      redraw();
+    }
     if (config < 0 && stripDirty && !busy && mode != Groups) {
       stripDirty = false;
       if (showRail() || deck)
@@ -639,6 +677,7 @@ struct App : Prefs {
       BOOL dark = TRUE;
       DwmSetWindowAttribute(win, 20, &dark, sizeof(dark));
       loader = make_unique<Loader>(win);
+      player = make_unique<Player>(embeddedFrames);
       DragAcceptFiles(win, TRUE);
       SetTimer(win, 1, 100, nullptr);
       return 0;
@@ -673,20 +712,39 @@ struct App : Prefs {
     }
     case WM_ACTIVATE:
       if (LOWORD(wp) == WA_INACTIVE) {
+        stopMovie();
         stopAnimation();
         wheel = {};
         redraw();
       }
-      if (LOWORD(wp) != WA_INACTIVE)
+      if (LOWORD(wp) != WA_INACTIVE) {
         seenAt = GetTickCount64();
+        redraw();
+      }
       break;
     case WM_MOUSEWHEEL:
+      if ((GET_KEYSTATE_WPARAM(wp) & MK_CONTROL) && config < 0) {
+        ScreenToClient(win, &pt);
+        wheelZoom(pt, GET_WHEEL_DELTA_WPARAM(wp));
+        return 0;
+      }
       wheelMove(GET_WHEEL_DELTA_WPARAM(wp));
       return 0;
     case WM_RBUTTONUP:
       menu(pt);
       return 0;
     case WM_TIMER:
+      if (wp == 3) {
+        movieTick();
+        return 0;
+      }
+      if (wp == 4) {
+        KillTimer(win, 4);
+        if (replayPending && ready && !playing)
+          startMovie();
+        replayPending = false;
+        return 0;
+      }
       if (wp == 2) {
         animate();
         return 0;
@@ -713,13 +771,18 @@ struct App : Prefs {
           fn();
           return 0;
         }
-      if (zoom && PtInRect(&viewport, pt)) {
-        drag = true;
+      clickCandidate = ready && !playing && movieKind != MovieKind::Still &&
+                       PtInRect(&viewport, pt);
+      if ((zoom || clickCandidate) && PtInRect(&viewport, pt)) {
+        press = pt;
+        drag = zoom;
         down = pt;
         SetCapture(win);
       }
       return 0;
     case WM_LBUTTONDBLCLK:
+      KillTimer(win, 4);
+      replayPending = clickCandidate = false;
       if (config < 0 && !busy && mode != Groups && PtInRect(&viewport, pt))
         toggleZoom();
       return 0;
@@ -741,6 +804,10 @@ struct App : Prefs {
           break;
         }
       mouse = pt;
+      if (clickCandidate &&
+          (abs(pt.x - press.x) > GetSystemMetrics(SM_CXDRAG) ||
+           abs(pt.y - press.y) > GetSystemMetrics(SM_CYDRAG)))
+        clickCandidate = false;
       if (drag) {
         panX += pt.x - down.x;
         panY += pt.y - down.y;
@@ -749,12 +816,18 @@ struct App : Prefs {
       }
       return 0;
     case WM_LBUTTONUP:
-      if (drag) {
-        drag = false;
-        ReleaseCapture();
+      if (clickCandidate && PtInRect(&viewport, pt) &&
+          abs(pt.x - press.x) <= GetSystemMetrics(SM_CXDRAG) &&
+          abs(pt.y - press.y) <= GetSystemMetrics(SM_CYDRAG)) {
+        replayPending = true;
+        SetTimer(win, 4, GetDoubleClickTime(), nullptr);
       }
+      clickCandidate = drag = false;
+      if (GetCapture() == win)
+        ReleaseCapture();
       return 0;
     case WM_CAPTURECHANGED:
+      clickCandidate = false;
       drag = false;
       return 0;
     case WM_SETCURSOR:
@@ -803,6 +876,8 @@ struct App : Prefs {
       KillTimer(win, 1);
       if (job.joinable())
         job.join();
+      stopMovie();
+      player.reset();
       loader.reset();
       for (auto &f : fonts)
         DeleteObject(f.second);

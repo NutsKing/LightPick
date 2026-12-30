@@ -1,4 +1,5 @@
 #pragma once
+#include "movie.hpp"
 #include <libheif/heif.h>
 #include <webp/decode.h>
 #include <webp/demux.h>
@@ -11,6 +12,7 @@
 
 namespace lp {
 struct Rgba {
+  MovieKind movie = MovieKind::Still;
   int width = 0, height = 0;
   std::vector<uint8_t> pixels;
   static bool bounded(int w, int h) {
@@ -28,6 +30,7 @@ struct Rgba {
 };
 
 inline bool webpFrame(const std::vector<uint8_t> &data, Rgba &result) {
+  result.movie = MovieKind::Still;
   WebPBitstreamFeatures info{};
   if (WebPGetFeatures(data.data(), data.size(), &info) != VP8_STATUS_OK ||
       !result.init(info.width, info.height))
@@ -35,6 +38,7 @@ inline bool webpFrame(const std::vector<uint8_t> &data, Rgba &result) {
   if (!info.has_animation)
     return WebPDecodeRGBAInto(data.data(), data.size(), result.pixels.data(),
                               result.pixels.size(), info.width * 4) != nullptr;
+  result.movie = MovieKind::WebP;
   WebPData bytes{data.data(), data.size()};
   using Anim =
       std::unique_ptr<WebPAnimDecoder, decltype(&WebPAnimDecoderDelete)>;
@@ -47,6 +51,8 @@ inline bool webpFrame(const std::vector<uint8_t> &data, Rgba &result) {
       meta.canvas_height != unsigned(info.height) ||
       !WebPAnimDecoderGetNext(dec.get(), &frame, &timestamp) || !frame)
     return false;
+  if (meta.frame_count < 2)
+    result.movie = MovieKind::Still;
   std::memcpy(result.pixels.data(), frame, result.pixels.size());
   return true;
 }
@@ -60,15 +66,35 @@ inline bool heicFrame(const std::vector<uint8_t> &data, bool thumb,
   if (!ctx)
     return false;
   heif_context_set_max_decoding_threads(ctx.get(), thumb ? 1 : 3);
-  if (heif_context_read_from_memory_without_copy(ctx.get(), data.data(),
-                                                 data.size(), nullptr)
+  auto clip = embeddedMovie(data);
+  result.movie = clip.len ? MovieKind::Embedded : MovieKind::Still;
+  // A second ftyp may make the HEIF parser reject the entire container.
+  size_t end = clip.len ? clip.stillBytes : data.size();
+  if (heif_context_read_from_memory_without_copy(ctx.get(), data.data(), end,
+                                                 nullptr)
           .code != heif_error_Ok)
     return false;
+  if (visualTrack(ctx.get()))
+    result.movie = MovieKind::Sequence;
+
   heif_image_handle *primary = nullptr;
   if (heif_context_get_primary_image_handle(ctx.get(), &primary).code !=
           heif_error_Ok ||
-      !primary)
-    return false;
+      !primary) {
+    if (result.movie != MovieKind::Sequence)
+      return false;
+    bool got = false;
+    readSequence(ctx.get(), [&](Image frame, int) {
+      result.width = frame->w;
+      result.height = frame->h;
+      result.pixels = std::move(frame->data);
+      for (size_t n = 0; n < result.pixels.size(); n += 4)
+        std::swap(result.pixels[n], result.pixels[n + 2]);
+      got = true;
+      return false;
+    });
+    return got;
+  }
   Handle main(primary, heif_image_handle_release);
   auto decodeOne = [&](heif_image_handle *item) {
     if (!Rgba::bounded(heif_image_handle_get_width(item),
@@ -113,17 +139,14 @@ inline bool bundledFrame(const std::filesystem::path &path, bool thumb,
   for (char &c : ext)
     if (c >= 'A' && c <= 'Z')
       c += 'a' - 'A';
-  if (ext != ".webp" && ext != ".heic" && ext != ".heif" && ext != ".hif")
+  if (ext != ".webp" && ext != ".heic" && ext != ".heif" && ext != ".hif" &&
+      ext != ".heics" && ext != ".heifs")
     return false;
-  std::ifstream src(path, std::ios::binary | std::ios::ate);
-  auto n = src.tellg();
-  if (!src || n < 12 || n > 256 * 1024 * 1024)
+  auto data = readPicture(path);
+  if (data.empty())
     return false;
-  std::vector<uint8_t> data(static_cast<size_t>(n));
-  src.seekg(0);
-  if (!src.read(reinterpret_cast<char *>(data.data()), n))
-    return false;
-  if (ext == ".webp")
+  if (ext == ".webp" ||
+      (!memcmp(data.data(), "RIFF", 4) && !memcmp(data.data() + 8, "WEBP", 4)))
     return webpFrame(data, image);
   return heicFrame(data, thumb, image);
 }

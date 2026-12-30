@@ -118,6 +118,7 @@ void option(int i) {
   saveOptions();
 }
 void prefsPage(int tab) {
+  stopMovie();
   config = tab;
   capture = -1;
   page = 0;
@@ -127,6 +128,7 @@ void prefsPage(int tab) {
 void toggleZoom() {
   if (!ready)
     return;
+  manualScale = 1.;
   zoom = !zoom;
   panX = panY = 0;
   layoutChanged();
@@ -141,9 +143,11 @@ void rotateView(int delta) {
     note(L"无法保存旋转角度");
     return;
   }
+  double savedScale = manualScale;
   bool originalScale = zoom;
   resetView();
   if (originalScale) {
+    manualScale = savedScale;
     zoom = true;
     plan();
   }
