@@ -9,6 +9,7 @@ import android.widget.*;
 
 /** Gesture feedback lives on the image, never on a full-screen overlay. */
 final class Motion {
+  static final int AUTO_DELAY_MS = 90, AUTO_TURN_MS = 110;
   final Viewer image;
   final ImageView adjacent;
   final TextView badge;
@@ -79,6 +80,10 @@ final class Motion {
   }
 
   void settle(boolean changed, boolean nowMarked, int sign) {
+    settle(changed, nowMarked, sign, false);
+  }
+
+  void settle(boolean changed, boolean nowMarked, int sign, boolean automatic) {
     adjacent.setVisibility(View.INVISIBLE);
     adjacent.setImageDrawable(null);
     if (changed) {
@@ -104,13 +109,17 @@ final class Motion {
         .rotation(0)
         .scaleX(1)
         .scaleY(1)
-        .setDuration(changed ? 245 : 155)
-        .setInterpolator(new OvershootInterpolator(changed ? 1.12f : .35f))
+        .setDuration(automatic ? AUTO_DELAY_MS : changed ? 245 : 155)
+        .setInterpolator(automatic ? new DecelerateInterpolator() : new OvershootInterpolator(changed ? 1.12f : .35f))
         .start();
-    badge.animate().setStartDelay(changed ? 190 : 0).alpha(0).setDuration(125).start();
+    badge.animate()
+        .setStartDelay(automatic ? 50 : changed ? 190 : 0)
+        .alpha(0)
+        .setDuration(automatic ? 40 : 125)
+        .start();
   }
 
-  void turn(Bitmap old, float offset, int sign) {
+  void turn(Bitmap old, float offset, int sign, boolean automatic) {
     float w = image.getWidth();
     if (w < 1) return;
     adjacent.setImageBitmap(old);
@@ -118,7 +127,7 @@ final class Motion {
     adjacent.setTranslationX(offset);
     adjacent.setTranslationY(0);
     image.setTranslationX(offset - sign * w);
-    int ms = (int) (105 + 95 * (1 - Math.min(1, Math.abs(offset) / w)));
+    int ms = automatic ? AUTO_TURN_MS : (int) (105 + 95 * (1 - Math.min(1, Math.abs(offset) / w)));
     adjacent
         .animate()
         .translationX(sign * w)

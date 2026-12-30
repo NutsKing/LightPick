@@ -7,7 +7,7 @@
 <p align="center">在手机上滑动，在电脑上用方向键。先看图，最后再决定去留。</p>
 
 <p align="center">
-  <a href="android/README.md">Android 1.2</a> ·
+  <a href="android/README.md">Android 1.3</a> ·
   <a href="windows/README.md">Windows 1.8</a>
 </p>
 
@@ -19,7 +19,7 @@ LightPick 是一款本地审片工具。打开相册或文件夹后，你可以�
 
 | 平台 | 系统要求 | 主要功能 | 源码与说明 |
 | --- | --- | --- | --- |
-| Android 1.2 | Android 11 及以上 | 手势打标、双指缩放、按相册续审、系统回收站 | [android/](android/) · [使用与构建](android/README.md) |
+| Android 1.3 | Android 11 及以上 | 手势打标、双指缩放、按相册续审、系统回收站 | [android/](android/) · [使用与构建](android/README.md) |
 | Windows 1.8 | Windows 10 1607 及以上，x64 | 方向预读、性能设置、动态照片、沉浸浏览、卡片模式、旋转和自定义快捷键 | [windows/](windows/) · [使用与构建](windows/README.md) |
 
 两个客户端独立运行。照片和审片记录保存在本机，不需要账号，进度不跨设备同步。
@@ -39,6 +39,8 @@ LightPick 是一款本地审片工具。打开相册或文件夹后，你可以�
 | 分组整理 | 点进度栏或「分组」 | Enter |
 
 进度条区分 **金色组、紫色组、已审未标记、未审核**。成功显示后停留约半秒，或显示后翻页，照片就会计入已审。预加载和邻图预览不改变审核状态。
+
+Android 版在右上角显示「○ 已审未标记」，未审核时不显示角标。开启自动前进后，打标反馈约 90 毫秒，翻页动画约 110 毫秒。实际显示时间还取决于下一张是否已加载。
 
 Windows 版默认优先用 libjpeg-turbo 读取 JPEG。可在「设置 → 性能」切换 JPEG 解码器。静态预览在独立进程中完成，超时后可以重试或继续翻页。
 
@@ -84,7 +86,7 @@ Windows 的「设置 → 性能」提供节省内存、均衡、极速审片三�
 sh android/gradlew -p android :app:assembleDebug
 ```
 
-调试 APK 输出到 `android/app/build/outputs/apk/debug/`。首次构建需要下载 Gradle 和依赖。升级已有安装前，请先确认签名一致，卸载会清除本机进度。
+调试 APK 输出到 `android/app/build/outputs/apk/debug/`。首次构建需要下载 Gradle 和依赖。升级已有安装前，请先确认签名一致，卸载会清除本机进度。添加 Gradle 参数 `-PparallelInstall` 可使用独立应用 ID 构建并行安装版，进度互相独立。
 
 ### Windows
 

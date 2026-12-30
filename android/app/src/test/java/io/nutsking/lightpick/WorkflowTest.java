@@ -141,7 +141,8 @@ public class WorkflowTest {
       assertTrue(a.marker.getText().toString().contains("↓"));
       swipe(a.viewer, 0, 290);
       assertEquals(0, a.album.lower);
-      assertEquals(View.GONE, a.marker.getVisibility());
+      assertEquals(View.VISIBLE, a.marker.getVisibility());
+      assertTrue(a.marker.getText().toString().contains("已审未标记"));
       assertEquals(1, a.album.plain);
       swipe(a.viewer, -350, 0);
       assertEquals(1, a.deck.index);
@@ -289,10 +290,14 @@ public class WorkflowTest {
       idle();
       Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600));
       assertEquals(1, a.album.plain);
+      assertEquals(View.VISIBLE, a.marker.getVisibility());
+      assertTrue(a.marker.getText().toString().contains("已审未标记"));
       assertEquals(4, a.album.remaining());
       a.autoNext = true;
       a.toggleMark(1);
-      Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(320));
+      assertEquals(0, a.deck.index);
+      Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(120));
+      assertEquals(View.GONE, a.marker.getVisibility());
       assertEquals(1, a.deck.index);
       assertEquals(Deck.UNSEEN, a.deck.state());
       assertEquals(1, a.album.lower);
@@ -304,6 +309,38 @@ public class WorkflowTest {
       a.minimal = false;
       a.review();
       assertEquals(View.VISIBLE, a.footer.getVisibility());
+    }
+  }
+
+  @Test
+  public void quickRevisitAndCancel() throws Exception {
+    prepare();
+    try (org.robolectric.android.controller.ActivityController<MainActivity> controller =
+        Robolectric.buildActivity(MainActivity.class).setup()) {
+      MainActivity a = controller.get();
+      sync(a);
+      cache(a);
+      a.start(a.album);
+      controller.windowFocusChanged(true);
+      idle();
+      assertEquals(View.GONE, a.marker.getVisibility());
+      swipe(a.viewer, -350, 0);
+      swipe(a.viewer, 350, 0);
+      assertEquals(PLAIN, a.deck.state());
+      assertEquals(View.VISIBLE, a.marker.getVisibility());
+      assertTrue(a.marker.getText().toString().contains("已审未标记"));
+      a.autoNext = true;
+      a.toggleMark(-1);
+      a.toggleMark(-1);
+      Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250));
+      assertEquals(0, a.deck.index);
+      assertEquals(PLAIN, a.deck.state());
+      a.toggleMark(1);
+      swipe(a.viewer, -350, 0);
+      Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250));
+      assertEquals(1, a.deck.index);
+      assertEquals(PLAIN, a.deck.state()); // Already visited while swiping back.
+      assertEquals(View.VISIBLE, a.marker.getVisibility());
     }
   }
 

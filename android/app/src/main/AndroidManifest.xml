@@ -2,8 +2,8 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>
-    <application android:label="轻选" android:icon="@drawable/icon" android:allowBackup="false" android:theme="@style/Theme" android:enableOnBackInvokedCallback="false">
-        <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden">
+    <application android:label="${displayTitle}" android:icon="@drawable/icon" android:allowBackup="false" android:theme="@style/Theme" android:enableOnBackInvokedCallback="false">
+        <activity android:name="io.nutsking.lightpick.MainActivity" android:exported="true" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

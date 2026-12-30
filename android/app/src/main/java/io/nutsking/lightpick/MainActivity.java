@@ -62,6 +62,7 @@ public final class MainActivity extends Activity {
   Meter meter;
   Bitmap displayed;
   TextView upButton, downButton, marker;
+  int markToken;
   boolean controls;
   Viewer viewer;
   String last, version = "";
@@ -686,9 +687,18 @@ public final class MainActivity extends Activity {
   }
 
   void setTagLabel(TextView tag, int state, boolean compact) {
-    tag.setVisibility(tagged(state) || compact ? View.VISIBLE : View.GONE);
-    tag.setText(compact ? SYMBOL[state] : SYMBOL[state] + " " + LABEL[state]);
-    tag.setContentDescription("当前照片：" + LABEL[state]);
+    tag.setVisibility(state != UNSEEN || compact ? View.VISIBLE : View.GONE);
+    String description = state == PLAIN ? "已审未标记" : LABEL[state];
+    if (!compact) {
+      ViewGroup.LayoutParams lp = tag.getLayoutParams();
+      int width = dp(state == PLAIN ? 110 : 88);
+      if (lp.width != width) {
+        lp.width = width;
+        tag.setLayoutParams(lp);
+      }
+    }
+    tag.setText(compact ? SYMBOL[state] : SYMBOL[state] + " " + description);
+    tag.setContentDescription("当前照片：" + description);
     GradientDrawable chip = shape(Meter.color(state), 18);
     chip.setStroke(Math.max(1, dp(1)), 0x60000000);
     tag.setBackground(chip);
@@ -770,27 +780,35 @@ public final class MainActivity extends Activity {
     if (!save(deck.index, deck.current(), value)) return;
     updateMeter();
     root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-    motion.settle(true, tagged(value), sign);
-    if (autoNext && tagged(value) && deck.index + 1 < deck.size()) {
+    boolean advance = autoNext && tagged(value) && deck.index + 1 < deck.size();
+    int token = ++markToken;
+    motion.settle(true, tagged(value), sign, advance);
+    if (advance) {
       int frame = frameId;
       Viewer target = viewer;
       int touch = target.touches;
       target.postDelayed(
           () -> {
             if (frame == frameId
+                && token == markToken
+                && autoNext
                 && resumed
                 && !busy
                 && page == REVIEW
                 && ready
                 && deck.state() == value
                 && target.touches == touch
-                && hasWindowFocus()) step(1, reverse ? 1 : -1);
+                && hasWindowFocus()) step(1, reverse ? 1 : -1, true);
           },
-          275);
+          Motion.AUTO_DELAY_MS);
     }
   }
 
   void step(int delta, int sign) {
+    step(delta, sign, false);
+  }
+
+  void step(int delta, int sign, boolean automatic) {
     if (busy || page != REVIEW) return;
     int pos = deck.index + delta;
     String seen = ready && deck.state() == UNSEEN ? deck.current() : null;
@@ -810,7 +828,7 @@ public final class MainActivity extends Activity {
     if (!save(pos, seen, PLAIN)) return;
     motion.clear();
     display();
-    motion.turn(old, offset, sign);
+    motion.turn(old, offset, sign, automatic);
   }
 
   void resetAlbum() {
