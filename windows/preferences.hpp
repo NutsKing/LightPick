@@ -109,6 +109,7 @@ inline bool assignable(int k) {
 }
 struct Prefs {
   Tuning tuning;
+  int jpegMode = 0;
   bool advance = true, minimal = false, header = true, rail = true,
        deck = false, motion = true, invert = false;
   std::array<int, ActionCount> keys{};
@@ -143,7 +144,8 @@ struct Prefs {
     for (int k : keys)
       out << k << " ";
     out << "\nPERF1 " << tuning.profile << " " << tuning.custom.mib << " "
-        << tuning.custom.ahead << " " << tuning.custom.workers << "\n";
+        << tuning.custom.ahead << " " << tuning.custom.workers << "\nJPEG1 "
+        << jpegMode << "\n";
   }
   bool load(std::istream &in) {
     Prefs q;
@@ -186,6 +188,9 @@ struct Prefs {
               t.custom.workers &&
           t.profile >= 0 && t.profile <= 3 && t.custom.valid())
         q.tuning = t;
+      int jpeg = 0;
+      if (in >> ext && ext == "JPEG1" && in >> jpeg && jpeg >= 0 && jpeg <= 2)
+        q.jpegMode = jpeg;
     }
     *this = q;
     return true;

@@ -251,7 +251,9 @@ void pictureInfo() {
   }
   const auto &file = a.files[index()];
   wstring msg = file.file.filename().wstring() + L"\n\n";
-  if (im->details.webpFrames)
+  if (im->details.jpegTurbo)
+    msg += L"JPEG  ·  libjpeg-turbo";
+  else if (im->details.webpFrames)
     msg += L"WebP  ·  " + to_wstring(im->details.webpFrames) + L" 帧";
   else if (im->details.heif)
     msg += L"HEIF / HEIC";

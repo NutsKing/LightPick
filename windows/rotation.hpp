@@ -10,6 +10,7 @@ enum class MovieKind { Still, Sequence, Embedded, WebP };
 struct MediaDetails {
   bool heif = false;
   unsigned webpFrames = 0;
+  bool jpegTurbo = false;
 };
 inline int64_t clockMs() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(

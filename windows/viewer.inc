@@ -230,7 +230,9 @@ void viewer() {
   viewport = {left, top, w, h};
   fill(left, top, width, height, RGB(7, 8, 10));
   bool known = false, large = false;
-  Image im = loader->get(imageKey(i, 1), &known);
+  LoadError error = LoadError::None;
+  Image im = loader->get(imageKey(i, 1), &known, &error);
+  loadFailed = known && !im;
   if (im)
     autoMovie(im);
   if (zoom && im && highDetail) {
@@ -279,14 +281,48 @@ void viewer() {
       bitmap(thumb, left, top, width, height);
       fill(left + width / 2 - p(87), h - p(48), p(174), p(32), surface, 9);
       label(left + width / 2 - p(87), h - p(48), p(174), p(32),
-            L"缩略预览 · 正在载入", muted, 13);
-    } else if (known)
+            queuedPreview ? L"缩略预览 · 正在排队" : L"缩略预览 · 正在载入",
+            muted, 13);
+    } else if (known) {
+      const wchar_t *reason = L"无法读取图片";
+      switch (error) {
+      case LoadError::Worker:
+        reason = L"解码进程无法启动或已退出";
+        break;
+      case LoadError::StartTimeout:
+        reason = L"解码进程启动超时";
+        break;
+      case LoadError::ReadTimeout:
+        reason = L"读取 JPEG 文件超时";
+        break;
+      case LoadError::JpegTimeout:
+        reason = L"libjpeg-turbo 解码超时";
+        break;
+      case LoadError::CodecTimeout:
+        reason = L"系统或其他格式读图超时";
+        break;
+      case LoadError::TransferTimeout:
+        reason = L"图像传输超时";
+        break;
+      default:
+        break;
+      }
+      int mid = top + height / 2;
+      label(left, mid - p(60), width, p(29), reason, fg, 16, true);
+      label(left, mid - p(29), width, p(26), L"审核状态未变，可继续翻页", muted,
+            13);
+      button(left + width / 2 - p(56), mid + p(12), p(112), p(34), L"重新载入",
+             [this, i] {
+               if (total() && mode != Groups && i == index()) {
+                 loader->retry(imageKey(i, 1));
+                 resetView();
+               }
+             });
+    } else if (waitingPreview)
       label(left, top, width, height,
-            L"无法读取 " + a.files[i].file.extension().wstring() +
-                L" 图片，状态未变，可继续翻页",
-            muted, 15);
-    else if (waitingPreview)
-      label(left, top, width, height, L"正在载入图片，可以继续翻页", muted, 14);
+            queuedPreview ? L"正在等待解码线程，可以继续翻页"
+                          : L"正在载入图片，可以继续翻页",
+            muted, 14);
     else
       for (int n = -1; n <= 1; n++)
         dot(left + width / 2 + n * p(13), top + height / 2, p(3),

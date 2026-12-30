@@ -148,11 +148,13 @@ void settingsView() {
         {L"找回照片", L"从原目录的 LightPick_待删_… 文件夹移回，再按 " +
                           shortcut(Refresh) + L" 刷新"},
         {L"动态照片", L"支持的 HEIC 和 WebP 首次查看播放一遍，静止后单击重播"},
+        {L"读图异常", L"点击重新载入。设置 → 性能可切换 JPEG 解码器，按 " +
+                          shortcut(PictureInfo) + L" 查看已加载图片的解码方式"},
         {L"支持格式", L"JPG、PNG、HEIC、WebP 等。跳过相机 RAW"},
         {L"设置与帮助", shortcut(Settings) + L" 设置，" + shortcut(Help) +
                             L" 查看指引。Esc 随时返回"},
-        {L"LightPick 1.7",
-         L"内置 libheif、libde265 (LGPL v3+) 和 libwebp (BSD)，许可见源码包"}};
+        {L"LightPick 1.8",
+         L"内置 libjpeg-turbo、libheif、libde265 和 libwebp，许可见源码包"}};
     int rows = clamp((foot - y) / p(47), 4, 13);
     pageLimit = (int(help.size()) - 1) / rows;
     page = min(page, pageLimit);

@@ -66,7 +66,18 @@ struct App : Prefs {
   bool playing = false, checkedMovie = false, clickCandidate = false,
        replayPending = false;
   ULONGLONG nextFrame = 0, waitingSince = 0;
-  bool waitingPreview = false;
+  bool waitingPreview = false, loadFailed = false;
+  bool queuedPreview = false;
+  void changeJPEG() {
+    jpegMode = (jpegMode + 1) % 3;
+    loader->jpegMode = jpegMode;
+    loader->clear(++epoch);
+    faces.clear();
+    if (!busy && total() && mode != Groups)
+      resetView();
+    saveOptions();
+    redraw();
+  }
   int64_t viewStart = 0, firstShown = 0;
   bool highDetail = false;
   int travel = 1, editing = -1;
@@ -211,6 +222,7 @@ struct App : Prefs {
     waitingSince = GetTickCount64();
     viewStart = clockMs();
     firstShown = 0;
+    loadFailed = false;
     waitingPreview = false;
     manualScale = 1.;
     stopAnimation();
@@ -639,10 +651,17 @@ struct App : Prefs {
       hint.clear();
       redraw();
     }
-    if (!ready && !waitingPreview && inViewer() &&
+    if (!ready && !loadFailed && inViewer() &&
         GetTickCount64() - waitingSince >= 350) {
+      auto progress = loader->prioritize(imageKey(index(), 1));
+      if (progress == LoadQueue::Progress::Missing)
+        plan();
+      bool queued = progress == LoadQueue::Progress::Queued;
+      if (!waitingPreview || queued != queuedPreview ||
+          progress == LoadQueue::Progress::Finished)
+        redraw();
+      queuedPreview = queued;
       waitingPreview = true;
-      redraw();
     }
     if (config < 0 && stripDirty && !busy && mode != Groups) {
       stripDirty = false;
@@ -688,6 +707,7 @@ struct App : Prefs {
       BOOL dark = TRUE;
       DwmSetWindowAttribute(win, 20, &dark, sizeof(dark));
       loader = make_unique<Loader>(win, tuning.current());
+      loader->jpegMode = jpegMode;
       player = make_unique<Player>(embeddedFrames);
       DragAcceptFiles(win, TRUE);
       SetTimer(win, 1, 100, nullptr);
@@ -917,7 +937,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l) {
     app.win = hwnd;
   return app.event(msg, w, l);
 }
-int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int show) {
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int show) {
+  constexpr wchar_t flag[] = L"--lp-decode ";
+  if (args && !wcsncmp(args, flag, std::size(flag) - 1))
+    return decoderChild(args + std::size(flag) - 1);
   if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))
     return 1;
   struct LibraryScope {

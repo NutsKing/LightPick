@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="android/README.md">Android 1.2</a> ·
-  <a href="windows/README.md">Windows 1.7</a>
+  <a href="windows/README.md">Windows 1.8</a>
 </p>
 
 LightPick 是一款本地审片工具。打开相册或文件夹后，你可以连续翻看照片，只给少数照片打标。中途退出也没关系，下次打开同一组照片时，可以从上次的位置继续。
@@ -20,7 +20,7 @@ LightPick 是一款本地审片工具。打开相册或文件夹后，你可以�
 | 平台 | 系统要求 | 主要功能 | 源码与说明 |
 | --- | --- | --- | --- |
 | Android 1.2 | Android 11 及以上 | 手势打标、双指缩放、按相册续审、系统回收站 | [android/](android/) · [使用与构建](android/README.md) |
-| Windows 1.7 | Windows 10 1607 及以上，x64 | 方向预读、性能设置、动态照片、沉浸浏览、卡片模式、旋转和自定义快捷键 | [windows/](windows/) · [使用与构建](windows/README.md) |
+| Windows 1.8 | Windows 10 1607 及以上，x64 | 方向预读、性能设置、动态照片、沉浸浏览、卡片模式、旋转和自定义快捷键 | [windows/](windows/) · [使用与构建](windows/README.md) |
 
 两个客户端独立运行。照片和审片记录保存在本机，不需要账号，进度不跨设备同步。
 
@@ -39,6 +39,8 @@ LightPick 是一款本地审片工具。打开相册或文件夹后，你可以�
 | 分组整理 | 点进度栏或「分组」 | Enter |
 
 进度条区分 **金色组、紫色组、已审未标记、未审核**。成功显示后停留约半秒，或显示后翻页，照片就会计入已审。预加载和邻图预览不改变审核状态。
+
+Windows 版默认优先用 libjpeg-turbo 读取 JPEG。可在「设置 → 性能」切换 JPEG 解码器。静态预览在独立进程中完成，超时后可以重试或继续翻页。
 
 Windows 版在本次启动后首次查看支持的动态 HEIC 或 WebP 时，自动播放一遍，随后恢复静态图。右下角的 ▶ 表示可以单击大图重播。普通滚轮仍用于翻页，按住 Ctrl 滚动可围绕指针缩放。
 
@@ -86,13 +88,13 @@ sh android/gradlew -p android :app:assembleDebug
 
 ### Windows
 
-使用 Linux 或 WSL，准备 MinGW-w64 x64 POSIX 线程工具链、CMake、Ninja、Bash 和 tar。第三方解码库的源码包已随仓库提供。
+使用 Linux 或 WSL，准备 MinGW-w64 x64 POSIX 线程工具链、CMake 3.24 或更新版本、NASM、Ninja、Bash 和 tar。第三方解码库的源码包已随仓库提供。
 
 ```sh
 bash windows/build-linux.sh
 ```
 
-构建结果为 `windows/LightPick-Windows-1.7.exe`，可在 Windows x64 上直接运行。
+构建结果为 `windows/LightPick-Windows-1.8.exe`，可在 Windows x64 上直接运行。
 
 ## 开发与测试
 

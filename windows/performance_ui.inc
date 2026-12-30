@@ -88,12 +88,14 @@ void performanceView(int x, int y, int width, int end) {
     });
   }
   y += ch + p(6);
-  label(
-      x + p(6), y, width - p(12), p(27),
-      editing < 0
-          ? L"点击数值直接输入，或用 − / + 微调。修改后自动切换到自定义并保存。"
-          : L"直接输入新数值，Enter 确认，Esc 取消，Tab 切换到下一项。",
-      editing < 0 ? muted : accent, 12, false, DT_LEFT);
+  label(x + p(6), y, width - p(220), p(27),
+        editing < 0
+            ? L"点击数值输入，或用 − / + 微调，修改后自动保存。"
+            : L"直接输入新数值，Enter 确认，Esc 取消，Tab 切换到下一项。",
+        editing < 0 ? muted : accent, 12, false, DT_LEFT);
+  const wchar_t *decoders[] = {L"JPEG · 自动（优先 Turbo）",
+                               L"JPEG · 仅 libjpeg-turbo",
+                               L"JPEG · 仅 Windows WIC"};
   y += p(28);
   auto perf = tuning.current();
   const wchar_t *titles[] = {L"图片缓存", L"预加载照片", L"大图解码线程"};
@@ -141,6 +143,8 @@ void performanceView(int x, int y, int width, int end) {
       redraw();
     });
   }
+  button(x + width - p(198), y - p(28), p(192), p(26), decoders[jpegMode],
+         [this] { changeJPEG(); });
   auto s = loader->stats();
   int base = end - p(61);
   fill(x, base, width, p(60), surface, 10);

@@ -143,31 +143,27 @@ inline Image decode(IWICImagingFactory *f, const fs::path &path, int level,
     }
   return pic;
 }
+} // namespace lp
+#include "jpeg.hpp"
+#include "isolated.hpp"
+namespace lp {
 class Loader : public LoadQueue {
   HWND wnd;
   std::vector<std::thread> pool;
   std::thread thumbs;
   void work(bool small) {
-    HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    DecoderProcess child;
     if (small)
       SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-    ComPtr<IWICImagingFactory> f;
-    CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                     IID_PPV_ARGS(&f));
     run(
-        small,
-        [&](const Request &req) {
-          return decode(f.Get(), req.file, req.key.level, req.cancelled.get());
-        },
+        small, [&](Request &req) { return child.read(req, jpegMode.load()); },
         [&](Key k) {
           PostMessageW(wnd, ImageReady, k.epoch, small ? -1 : k.index);
         });
-    f.Reset();
-    if (SUCCEEDED(co))
-      CoUninitialize();
   }
 
 public:
+  std::atomic_int jpegMode{0};
   explicit Loader(HWND w, Performance perf) : wnd(w) {
     try {
       pool.reserve(Performance::maximum[2]);

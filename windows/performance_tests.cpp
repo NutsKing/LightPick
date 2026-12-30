@@ -132,10 +132,68 @@ void priorities() {
   q.shutdown();
   worker.join();
 }
+void starved() {
+  LoadQueue q;
+  q.clear(1);
+  q.configure({256, 2, 1});
+  std::promise<void> blocked, failed, success;
+  int attempts = 0;
+  std::thread worker([&] {
+    q.run(
+        false,
+        [&](Request &r) -> Image {
+          if (r.key.index == 313) {
+            static bool first = true;
+            if (first) {
+              blocked.set_value();
+              first = false;
+            }
+            while (!r.cancelled->load())
+              std::this_thread::sleep_for(2ms);
+            return {};
+          }
+          if (!attempts++) {
+            r.error = timeoutStage(2);
+            return {};
+          }
+          return pixel();
+        },
+        [&](Key key) {
+          if (key.index == 314) {
+            if (attempts == 1)
+              failed.set_value();
+            else
+              success.set_value();
+          }
+        });
+  });
+  auto current = photo(314).key;
+  assert(q.prioritize(current) == LoadQueue::Progress::Missing);
+  q.plan({photo(313)});
+  assert(blocked.get_future().wait_for(2s) == std::future_status::ready);
+  q.plan({photo(314), photo(313)});
+  assert(q.prioritize(current) == LoadQueue::Progress::Queued);
+  assert(failed.get_future().wait_for(2s) == std::future_status::ready);
+  bool known = false;
+  LoadError error;
+  assert(!q.get(current, &known, &error) && known &&
+         error == LoadError::JpegTimeout);
+  q.retry(current);
+  q.plan({photo(314)});
+  assert(success.get_future().wait_for(2s) == std::future_status::ready);
+  assert(q.get(current) &&
+         q.prioritize(current) == LoadQueue::Progress::Finished);
+  q.shutdown();
+  worker.join();
+  std::cout << "PASS sole worker blocked, foreground preemption, timeout "
+               "status, manual retry and delivery\n";
+}
 int main() {
+  starved();
   Prefs p, q;
   p.keys[TagUp] = 'W';
   p.rail = false;
+  p.jpegMode = 2;
   assert(p.tuning.current().mib == 1024 && p.tuning.current().workers == 4 &&
          p.tuning.current().ahead == 12);
   p.tuning.change(0, 1536);
@@ -143,7 +201,7 @@ int main() {
   p.tuning.change(2, 3);
   std::stringstream saved;
   p.save(saved);
-  assert(q.load(saved) && q.tuning.profile == 3 &&
+  assert(q.load(saved) && q.jpegMode == 2 && q.tuning.profile == 3 &&
          q.tuning.custom.mib == 1536 && q.tuning.custom.ahead == 17 &&
          q.tuning.custom.workers == 3);
   p.tuning.profile = 0;
@@ -155,8 +213,8 @@ int main() {
   for (auto tail : {"", "PERF1 3 -100 1 4", "PERF1 5 1024 12 1",
                     "PERF1 2 256 96 4", "PERF1 3 1024 12 100"}) {
     std::istringstream input(legacy + tail);
-    assert(q.load(input) && q.tuning.profile == 1 && q.keys[TagUp] == 'W' &&
-           !q.rail);
+    assert(q.load(input) && q.jpegMode == 0 && q.tuning.profile == 1 &&
+           q.keys[TagUp] == 'W' && !q.rail);
   }
   for (int dir : {-1, 1})
     for (int count : {0, 1, 5, 20, 64}) {

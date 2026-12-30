@@ -35,6 +35,7 @@ struct ScreenTest : Prefs {
   vector<function<void()>> buttons;
   int p(int n) { return (n * scale + 50) / 100; }
   void plan() {}
+  void changeJPEG(){jpegMode=(jpegMode+1)%3;}
   void note(wstring) {}
   void saveOptions() { saves++; }
   void redraw() {}
@@ -67,7 +68,8 @@ struct ScreenTest : Prefs {
       for (int w : {618, 714, 820})
         for (int h : {345, 451, 550})
           paint(w, h);
-    assert(buttons.size() == 13);
+    assert(buttons.size() == 14);
+    buttons.back()(); assert(jpegMode==1);
     buttons[2]();
     assert(tuning.current().mib == 2048);
     buttons[6]();

@@ -20,11 +20,39 @@ struct Key {
            std::tie(k.epoch, k.index, k.level, k.quarter);
   }
 };
+enum class LoadError {
+  None,
+  Invalid,
+  Worker,
+  StartTimeout,
+  ReadTimeout,
+  JpegTimeout,
+  CodecTimeout,
+  TransferTimeout
+};
+inline int decodeBudget(int level) {
+  return level == 0 ? 4000 : level == 1 ? 6000 : 12000;
+}
+inline LoadError timeoutStage(int phase) {
+  switch (phase) {
+  case 1:
+    return LoadError::ReadTimeout;
+  case 2:
+    return LoadError::JpegTimeout;
+  case 3:
+    return LoadError::CodecTimeout;
+  case 4:
+    return LoadError::TransferTimeout;
+  default:
+    return LoadError::StartTimeout;
+  }
+}
 struct Request {
   Key key;
   std::filesystem::path file;
   std::shared_ptr<std::atomic_bool> cancelled{};
   bool keepOnly = false;
+  LoadError error = LoadError::None;
 };
 // Use an already oriented preview for the filmstrip. Do not retain the full
 // pixel buffer in the thumbnail cache. Four samples per axis limit aliasing.
@@ -72,6 +100,7 @@ class LoadQueue {
   struct Entry {
     Image data;
     uint64_t used;
+    LoadError error;
   };
   std::map<Key, Entry> cache;
   std::vector<Request> jobs;
@@ -245,6 +274,7 @@ public:
       jobs.clear();
       pinned.clear();
       wanted.clear();
+      int oldFocus = focus;
       focus = list.empty() ? -1 : list.front().key.index;
       ranks.clear();
       int priority = 0;
@@ -254,8 +284,14 @@ public:
           continue;
         if (k.epoch != epoch || !wanted.insert(k).second)
           continue;
-        if (k.index == focus)
+        if (k.index == focus) {
           pinned.insert(k);
+          // A transient background failure should not poison a later visit.
+          auto it = cache.find(k);
+          if (focus != oldFocus && it != cache.end() && !it->second.data &&
+              it->second.error != LoadError::Invalid)
+            cache.erase(it);
+        }
         ranks[k] = k.index == focus ? 0 : (k.level ? ++priority : 1);
         if (!cache.count(k) && !active.count(k))
           jobs.push_back(std::move(req));
@@ -267,13 +303,55 @@ public:
     }
     wake.notify_all();
   }
-  Image get(Key key, bool *known = nullptr) {
+  // Called only for a slow on-screen request. A previous plan can have
+  // filled all slots before this photo became the foreground. Preempt
+  // enough other work to let it run, even with a one-worker setting.
+  enum class Progress { Missing, Queued, Running, Finished };
+  Progress prioritize(Key key) {
+    std::lock_guard<std::mutex> l(guard);
+    if (cache.count(key))
+      return Progress::Finished;
+    if (active.count(key))
+      return Progress::Running;
+    auto task = std::find_if(jobs.begin(), jobs.end(), [&](const Request &r) {
+      return !(r.key < key) && !(key < r.key);
+    });
+    if (task == jobs.end())
+      return Progress::Missing;
+    std::rotate(jobs.begin(), task, task + 1);
+    int running = 0;
+    for (const auto &item : active)
+      if (item.first.level && !item.second->load())
+        ++running;
+    while (running >= parallelism) {
+      auto worst = active.end();
+      for (auto it = active.begin(); it != active.end(); ++it)
+        if (it->first.level && !it->second->load() &&
+            (worst == active.end() || rank(it->first) > rank(worst->first)))
+          worst = it;
+      if (worst == active.end())
+        break;
+      worst->second->store(true);
+      --running;
+    }
+    wake.notify_all();
+    return Progress::Queued;
+  }
+  void retry(Key key) {
+    std::lock_guard<std::mutex> l(guard);
+    auto it = cache.find(key);
+    if (it != cache.end() && !it->second.data)
+      cache.erase(it);
+  }
+  Image get(Key key, bool *known = nullptr, LoadError *error = nullptr) {
     std::lock_guard<std::mutex> l(guard);
     auto it = cache.find(key);
     if (known)
       *known = it != cache.end();
     if (it == cache.end())
       return {};
+    if (error)
+      *error = it->second.error;
     it->second.used = ++seq;
     return it->second.data;
   }
@@ -339,7 +417,7 @@ public:
           }
           if (img)
             bytes += img->data.size();
-          cache[req.key] = {img, ++seq};
+          cache[req.key] = {img, ++seq, req.error};
           trim();
           deliver = cache.count(req.key) > 0;
         }
