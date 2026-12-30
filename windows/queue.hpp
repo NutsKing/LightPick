@@ -1,5 +1,6 @@
 #pragma once
 #include "rotation.hpp"
+#include "performance.hpp"
 #include <condition_variable>
 #include <filesystem>
 #include <map>
@@ -23,6 +24,7 @@ struct Request {
   Key key;
   std::filesystem::path file;
   std::shared_ptr<std::atomic_bool> cancelled{};
+  bool keepOnly = false;
 };
 // Use an already oriented preview for the filmstrip. Do not retain the full
 // pixel buffer in the thumbnail cache. Four samples per axis limit aliasing.
@@ -64,8 +66,8 @@ inline Image railPreview(const Image &src) {
   return out;
 }
 // The first request is the screen image. Other jobs for the same index
-// (e.g. original resolution) are foreground too. Never speculate in both
-// full-size slots. A slow prefetch must leave a route to the current photo.
+// (e.g. original resolution) are foreground too. With three or more
+// workers, reserve one foreground slot when filling the lookahead window.
 class LoadQueue {
   struct Entry {
     Image data;
@@ -81,14 +83,39 @@ class LoadQueue {
   int epoch = 0, focus = -1;
   uint64_t seq = 0;
   size_t bytes = 0;
-  const size_t budget;
+  size_t budget;
+  int parallelism = 4;
+  std::map<Key, int> ranks;
+  int rank(Key k) const {
+    auto it = ranks.find(k);
+    return it == ranks.end() ? 100000 : it->second;
+  }
+  // Estimate the space left after the more important images. Far requests
+  // should not constantly displace nearby ones on low-memory profiles.
+  bool hasRoom(Key k) const {
+    if (bytes < budget / 2)
+      return true;
+    const int priority = rank(k);
+    size_t protectedBytes = 0, estimate = 0;
+    for (const auto &item : cache) {
+      if (!item.second.data || rank(item.first) > priority)
+        continue;
+      auto n = item.second.data->data.size();
+      protectedBytes += n;
+      if (item.first.index == focus && item.first.level == 1)
+        estimate = n;
+    }
+    return protectedBytes < budget && estimate <= budget - protectedBytes;
+  }
   void trim() {
     while (bytes > budget || cache.size() > 240) {
       auto least = cache.end();
       for (auto it = cache.begin(); it != cache.end(); ++it) {
         if (pinned.count(it->first))
           continue;
-        if (least == cache.end() || it->second.used < least->second.used)
+        if (least == cache.end() || rank(it->first) > rank(least->first) ||
+            (rank(it->first) == rank(least->first) &&
+             it->second.used < least->second.used))
           least = it;
       }
       if (least == cache.end())
@@ -101,16 +128,34 @@ class LoadQueue {
   bool next(bool small, Request &req) {
     if (stop)
       return true;
-    bool occupied = false;
-    for (const auto &k : active)
-      if (k.first.level != 0)
-        occupied = true;
-    for (auto it = jobs.begin(); it != jobs.end(); ++it) {
+    int running = 0, background = 0;
+    if (!small) {
+      for (const auto &job : active)
+        if (job.first.level) {
+          ++running;
+          if (!pinned.count(job.first))
+            ++background;
+        }
+      if (running >= parallelism)
+        return false;
+    }
+    for (auto it = jobs.begin(); it != jobs.end();) {
       Key key = it->key;
-      if ((key.level == 0) != small)
+      if ((key.level == 0) != small) {
+        ++it;
         continue;
-      if (!small && occupied && key.index != focus)
-        continue;
+      }
+      if (!small && key.index != focus) {
+        if (parallelism >= 3 && background >= parallelism - 1) {
+          ++it;
+          continue;
+        }
+        if (!hasRoom(key)) {
+          // Drop only queued work. The next navigation rebuilds priorities.
+          it = jobs.erase(it);
+          continue;
+        }
+      }
       if (small) {
         Key big = key;
         big.level = 1;
@@ -126,8 +171,10 @@ class LoadQueue {
              (!cache.count(big) && wanted.count(big) &&
               std::any_of(jobs.begin(), jobs.end(), [&](const Request &r) {
                 return !(big < r.key) && !(r.key < big);
-              }))))
+              })))) {
+          ++it;
           continue;
+        }
       }
       req = std::move(*it);
       jobs.erase(it);
@@ -139,7 +186,37 @@ class LoadQueue {
   }
 
 public:
-  explicit LoadQueue(size_t limit = 256ull << 20) : budget(limit) {}
+  explicit LoadQueue(size_t limit = 1024ull << 20) : budget(limit) {}
+  struct Stats {
+    size_t bytes = 0;
+    int previews = 0, active = 0, pending = 0;
+  };
+  Stats stats() {
+    std::lock_guard<std::mutex> l(guard);
+    Stats s;
+    s.bytes = bytes;
+    for (auto &c : cache)
+      if (c.first.level == 1 && c.second.data)
+        ++s.previews;
+    for (auto &c : active)
+      if (c.first.level)
+        ++s.active;
+    for (auto &c : jobs)
+      if (c.key.level)
+        ++s.pending;
+    return s;
+  }
+  void configure(Performance perf) {
+    if (!perf.valid())
+      return;
+    {
+      std::lock_guard<std::mutex> l(guard);
+      parallelism = perf.workers;
+      budget = perf.bytes();
+      trim();
+    }
+    wake.notify_all();
+  }
   void shutdown() {
     {
       std::lock_guard<std::mutex> l(guard);
@@ -156,6 +233,7 @@ public:
       job.second->store(true);
     focus = -1;
     jobs.clear();
+    ranks.clear();
     cache.clear();
     pinned.clear();
     wanted.clear();
@@ -168,12 +246,17 @@ public:
       pinned.clear();
       wanted.clear();
       focus = list.empty() ? -1 : list.front().key.index;
+      ranks.clear();
+      int priority = 0;
       for (auto &req : list) {
         Key k = req.key;
+        if (req.keepOnly && !cache.count(k))
+          continue;
         if (k.epoch != epoch || !wanted.insert(k).second)
           continue;
         if (k.index == focus)
           pinned.insert(k);
+        ranks[k] = k.index == focus ? 0 : (k.level ? ++priority : 1);
         if (!cache.count(k) && !active.count(k))
           jobs.push_back(std::move(req));
       }

@@ -1,4 +1,5 @@
 #pragma once
+#include "performance.hpp"
 #include <array>
 #include <algorithm>
 #include <istream>
@@ -107,6 +108,7 @@ inline bool assignable(int k) {
           b == 13 || b == 45 || b == 46 || k == 27);
 }
 struct Prefs {
+  Tuning tuning;
   bool advance = true, minimal = false, header = true, rail = true,
        deck = false, motion = true, invert = false;
   std::array<int, ActionCount> keys{};
@@ -140,7 +142,8 @@ struct Prefs {
         << deck << " " << motion << " " << invert << "\n";
     for (int k : keys)
       out << k << " ";
-    out << "\n";
+    out << "\nPERF1 " << tuning.profile << " " << tuning.custom.mib << " "
+        << tuning.custom.ahead << " " << tuning.custom.workers << "\n";
   }
   bool load(std::istream &in) {
     Prefs q;
@@ -174,6 +177,15 @@ struct Prefs {
       }
       if (!q.valid())
         return false;
+      // Extensions are optional. A damaged performance record must not
+      // discard existing shortcuts or display preferences.
+      std::string ext;
+      Tuning t;
+      if (in >> ext && ext == "PERF1" &&
+          in >> t.profile >> t.custom.mib >> t.custom.ahead >>
+              t.custom.workers &&
+          t.profile >= 0 && t.profile <= 3 && t.custom.valid())
+        q.tuning = t;
     }
     *this = q;
     return true;

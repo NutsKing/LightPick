@@ -69,6 +69,9 @@ struct App : Prefs {
   bool waitingPreview = false;
   int64_t viewStart = 0, firstShown = 0;
   bool highDetail = false;
+  int travel = 1, editing = -1;
+  wstring digits;
+  ULONGLONG lastPerfPaint = 0;
   RECT viewport{};
   WINDOWPLACEMENT saved{sizeof(WINDOWPLACEMENT)};
   Mode mode = Browse;
@@ -172,12 +175,12 @@ struct App : Prefs {
     if (!loader || busy || !total() || mode == Groups)
       return;
     vector<Request> req;
-    auto add = [&](int diff, int level) {
+    auto add = [&](int diff, int level, bool keepOnly = false) {
       int k = position() + diff;
       if (k < 0 || k >= total())
         return;
       int i = id(k);
-      req.push_back({imageKey(i, level), a.files[i].file});
+      req.push_back({imageKey(i, level), a.files[i].file, {}, keepOnly});
     };
     add(0, 1);
     highDetail = false;
@@ -190,12 +193,8 @@ struct App : Prefs {
       if (highDetail)
         add(0, 2);
     }
-    add(1, 1);
-    add(-1, 1);
-    if (deck) {
-      add(2, 1);
-      add(-2, 1);
-    }
+    for (auto n : neighbors(travel, tuning.current().ahead, deck))
+      add(n.offset, 1, n.keepOnly);
     if (showRail() || deck) {
       add(0, 0);
       for (int i = 1; i <= min(44, h / max(p(74), 1) + 2); i++) {
@@ -258,6 +257,7 @@ struct App : Prefs {
       }
       a.pos = k;
     }
+    travel = direction > 0 ? 1 : -1;
     resetView();
     if (slide && loader->get(imageKey(index(), 1))) {
       turn = direction;
@@ -319,6 +319,7 @@ struct App : Prefs {
     ofstream(store / "last.txt", ios::binary) << last.u8string();
     loader->clear(++epoch);
     mode = Browse;
+    travel = 1;
     moving = false;
     mask = 0;
     row = Up;
@@ -379,6 +380,7 @@ struct App : Prefs {
     buttons.clear();
     viewport = {};
     mode = Groups;
+    loader->plan({});
     hint.clear();
     redraw();
   }
@@ -412,6 +414,7 @@ struct App : Prefs {
       else
         ++it;
     }
+    travel = 1;
     mode = Previewing;
     resetView();
   }
@@ -503,6 +506,7 @@ struct App : Prefs {
     full = !full;
   }
 #include "playback.inc"
+#include "performance_ui.inc"
 #include "controls.inc"
 #include "appearance.inc"
 #include "preferences_ui.inc"
@@ -616,6 +620,10 @@ struct App : Prefs {
     EndPaint(win, &ps);
   }
   void tick() {
+    if (config == 2 && GetTickCount64() - lastPerfPaint >= 500) {
+      lastPerfPaint = GetTickCount64();
+      redraw();
+    }
     if (minimal && config < 0 && !busy && !modal && mode == Browse &&
         tracking && !drag && GetForegroundWindow() == win &&
         GetTickCount64() - mouseAt > 1700) {
@@ -679,7 +687,7 @@ struct App : Prefs {
       load(settings);
       BOOL dark = TRUE;
       DwmSetWindowAttribute(win, 20, &dark, sizeof(dark));
-      loader = make_unique<Loader>(win);
+      loader = make_unique<Loader>(win, tuning.current());
       player = make_unique<Player>(embeddedFrames);
       DragAcceptFiles(win, TRUE);
       SetTimer(win, 1, 100, nullptr);
@@ -768,6 +776,8 @@ struct App : Prefs {
         stopAnimation();
         redraw();
       }
+      if (config == 2)
+        commitNumber();
       for (auto &b : buttons)
         if (PtInRect(&b.area, pt)) {
           auto fn = b.click;
@@ -784,6 +794,8 @@ struct App : Prefs {
       }
       return 0;
     case WM_LBUTTONDBLCLK:
+      if (config == 2)
+        return event(WM_LBUTTONDOWN, wp, lp);
       KillTimer(win, 4);
       replayPending = clickCandidate = false;
       if (config < 0 && !busy && mode != Groups && PtInRect(&viewport, pt))
@@ -857,7 +869,14 @@ struct App : Prefs {
     case ImageReady:
       if (config < 0 && (int)wp == epoch && !busy && mode != Groups &&
           total()) {
-        if (lp == index() || (lp >= 0 && deck))
+        bool nearCard = false;
+        if (deck && lp >= 0)
+          for (int delta : {-2, -1, 1, 2}) {
+            int n = position() + delta;
+            if (n >= 0 && n < total() && id(n) == lp)
+              nearCard = true;
+          }
+        if (lp == index() || nearCard)
           redraw();
         else if (lp < 0)
           stripDirty = true;
@@ -870,6 +889,8 @@ struct App : Prefs {
       finishedMove();
       return 0;
     case WM_CLOSE:
+      if (config == 2)
+        commitNumber();
       if (!busy && !modal)
         DestroyWindow(win);
       return 0;

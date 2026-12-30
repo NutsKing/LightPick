@@ -119,6 +119,7 @@ void option(int i) {
 }
 void prefsPage(int tab) {
   stopMovie();
+  commitNumber();
   config = tab;
   capture = -1;
   page = 0;
@@ -165,6 +166,8 @@ void undoMark() {
     return;
   }
   history.pop_back();
+  if (i != a.pos)
+    travel = i > a.pos ? 1 : -1;
   a.pos = i;
   resetView();
   pulse(previous, false);
@@ -197,7 +200,7 @@ void animate() {
   redraw();
 }
 void pageBy(int n) {
-  if (config < 1 || capture >= 0)
+  if ((config != 1 && config != 3) || capture >= 0)
     return;
   page = clamp(page + n, 0, pageLimit);
   buttons.clear();
@@ -332,7 +335,7 @@ void doAction(Action op) {
       fullscreen();
     break;
   case Help:
-    prefsPage(2);
+    prefsPage(3);
     break;
   case Settings:
     prefsPage(0);
@@ -449,6 +452,8 @@ void key(int k, bool repeat) {
   int v = k | ((GetKeyState(VK_CONTROL) & 0x8000) ? Ctrl : 0) |
           ((GetKeyState(VK_SHIFT) & 0x8000) ? Shift : 0);
   if (config >= 0) {
+    if (config == 2 && performanceKey(k))
+      return;
     if (repeat)
       return;
     if (capture >= 0) {
@@ -476,13 +481,13 @@ void key(int k, bool repeat) {
     } else if (k == VK_ESCAPE || v == keys[Back] || v == keys[Settings])
       prefsPage(-1);
     else if (k == VK_TAB)
-      prefsPage((config + 1) % 3);
+      prefsPage((config + 1) % 4);
     else if (k == VK_RIGHT || k == VK_NEXT)
       pageBy(1);
     else if (k == VK_LEFT || k == VK_PRIOR)
       pageBy(-1);
     else if (v == keys[Help])
-      prefsPage(2);
+      prefsPage(3);
     return;
   }
   Action op = k == VK_ESCAPE ? Back : find(v, screen());

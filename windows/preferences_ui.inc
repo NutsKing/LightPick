@@ -8,20 +8,25 @@ void settingsView() {
       [this] { prefsPage(-1); }, accent, bg);
   int y = top + p(56);
   fill(x, y, width, p(42), surface, 11);
-  for (int i = 0; i < 3; i++) {
-    int bx = x + i * width / 3;
+  for (int i = 0; i < 4; i++) {
+    int bx = x + i * width / 4;
     bool active = i == config;
-    if (active || hot(bx, y, width / 3, p(42)))
-      fill(bx + p(4), y + p(4), width / 3 - p(8), p(34),
+    if (active || hot(bx, y, width / 4, p(42)))
+      fill(bx + p(4), y + p(4), width / 4 - p(8), p(34),
            active ? RGB(44, 63, 61) : soft, 8);
-    label(bx, y, width / 3, p(42),
+    label(bx, y, width / 4, p(42),
           i == 0   ? L"外观与浏览"
           : i == 1 ? L"快捷键"
+          : i == 2 ? L"性能"
                    : L"操作指引",
           active ? accent : muted, 14, true);
-    target(bx, y, width / 3, p(42), [this, i] { prefsPage(i); });
+    target(bx, y, width / 4, p(42), [this, i] { prefsPage(i); });
   }
   y += p(54);
+  if (config == 2) {
+    performanceView(x, y, width, end);
+    return;
+  }
   if (config == 0) {
     const bool values[] = {header, rail, deck, motion, advance, invert};
     const wchar_t *titles[] = {L"顶部信息栏",     L"左侧缩略图",
@@ -115,6 +120,8 @@ void settingsView() {
          shortcut(CopyPicture) + L" 复制，去目标文件夹按 Ctrl + V 粘贴"},
         {L"图片信息",
          shortcut(PictureInfo) + L" 查看尺寸、文件大小和动态内容识别结果"},
+        {L"性能",
+         L"在性能页调整图片缓存、预加载张数和解码线程。翻页方向决定预读方向。"},
         {L"两组标记", shortcut(TagUp) + L" 加入金色组，" + shortcut(TagDown) +
                           L" 加入紫色组。重复取消，反向换组"},
         {L"撤销与跳转", shortcut(UndoTag) + L" 回到上次打标的照片，" +
@@ -144,7 +151,7 @@ void settingsView() {
         {L"支持格式", L"JPG、PNG、HEIC、WebP 等。跳过相机 RAW"},
         {L"设置与帮助", shortcut(Settings) + L" 设置，" + shortcut(Help) +
                             L" 查看指引。Esc 随时返回"},
-        {L"LightPick 1.6",
+        {L"LightPick 1.7",
          L"内置 libheif、libde265 (LGPL v3+) 和 libwebp (BSD)，许可见源码包"}};
     int rows = clamp((foot - y) / p(47), 4, 13);
     pageLimit = (int(help.size()) - 1) / rows;

@@ -145,7 +145,8 @@ inline Image decode(IWICImagingFactory *f, const fs::path &path, int level,
 }
 class Loader : public LoadQueue {
   HWND wnd;
-  std::thread primary, alternate, thumbs;
+  std::vector<std::thread> pool;
+  std::thread thumbs;
   void work(bool small) {
     HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     if (small)
@@ -167,15 +168,31 @@ class Loader : public LoadQueue {
   }
 
 public:
-  explicit Loader(HWND w) : wnd(w) {
-    primary = thread([this] { work(false); });
-    alternate = thread([this] { work(false); });
-    thumbs = thread([this] { work(true); });
+  explicit Loader(HWND w, Performance perf) : wnd(w) {
+    try {
+      pool.reserve(Performance::maximum[2]);
+      tune(perf);
+      thumbs = thread([this] { work(true); });
+    } catch (...) {
+      shutdown();
+      for (auto &t : pool)
+        t.join();
+      throw;
+    }
+  }
+  // Keep excess threads asleep on the condition variable. Lowering the
+  // setting never blocks the UI waiting for synchronous system decoders.
+  void tune(Performance perf) {
+    if (!perf.valid())
+      return;
+    while (int(pool.size()) < perf.workers)
+      pool.emplace_back([this] { work(false); });
+    configure(perf);
   }
   ~Loader() {
     shutdown();
-    primary.join();
-    alternate.join();
+    for (auto &t : pool)
+      t.join();
     thumbs.join();
   }
 };
