@@ -4,12 +4,19 @@ android {
     compileSdk 35
     defaultConfig {
         applicationId 'io.nutsking.lightpick'
-        if (project.hasProperty('parallelInstall')) applicationIdSuffix '.quick'
-        manifestPlaceholders = [displayTitle: project.hasProperty('parallelInstall') ? '轻选 1.3' : '轻选']
         minSdk 30
         targetSdk 35
         versionCode 4
         versionName '1.3.0'
+        if (project.hasProperty('ciPreview')) {
+            applicationIdSuffix '.ci'
+            manifestPlaceholders = [displayTitle: '轻选 CI']
+        } else if (project.hasProperty('parallelInstall')) {
+            applicationIdSuffix '.quick'
+            manifestPlaceholders = [displayTitle: "轻选 ${versionName}".toString()]
+        } else {
+            manifestPlaceholders = [displayTitle: '轻选']
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
