@@ -1,0 +1,49 @@
+# Editors and local OS files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.log
+
+# Android build output and local configuration
+.gradle/
+.kotlin/
+**/build/
+**/.cxx/
+**/.externalNativeBuild/
+local.properties
+*.apk
+*.aab
+*.apks
+*.class
+*.dex
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+key.properties
+keystore.properties
+signing.properties
+.env
+.env.*
+
+# Windows builds and extracted codec trees (keep the source archives)
+/windows/out/
+/windows/deps/*/
+*.exe
+*.obj
+*.o
+*.a
+*.dll
+*.pdb
+/windows/tests
+/windows/preferences_tests
+/windows/codec_tests
+
+# Local review state and quarantine directories
+*.lp
+LightPick_待删_*/

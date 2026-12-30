@@ -1,0 +1,11 @@
+* text=auto
+*.sh text eol=lf
+gradlew text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.md text eol=lf
+*.jar binary
+*.gz binary
+*.ico binary
+*.png binary
+windows/deps/** linguist-vendored

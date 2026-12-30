@@ -1,0 +1,95 @@
+<p align="center">
+  <img src="windows/icon.svg" width="76" alt="LightPick 图标">
+</p>
+
+<h1 align="center">LightPick · 轻选</h1>
+
+<p align="center">在手机上滑动，在电脑上用方向键。先看图，最后再决定去留。</p>
+
+<p align="center">
+  <a href="android/README.md">Android 1.2</a> ·
+  <a href="windows/README.md">Windows 1.3</a>
+</p>
+
+LightPick 是一款本地审片工具。打开相册或文件夹后，你可以连续翻看照片，只给少数照片打标。中途退出也没关系，下次打开同一组照片时，可以从上次的位置继续。
+
+**两组标记的含义由你决定。** 比如，从一千张连拍里找十张好片，可以只给好片打金色标记。如果整组照片都想留，只想挑出几张失焦的，也可以只给失焦的照片打紫色标记。审片结束后，再分别决定每组照片的去向。
+
+## 选择平台
+
+| 平台 | 系统要求 | 主要功能 | 源码与说明 |
+| --- | --- | --- | --- |
+| Android 1.2 | Android 11 及以上 | 手势打标、双指缩放、按相册续审、系统回收站 | [android/](android/) · [使用与构建](android/README.md) |
+| Windows 1.3 | Windows 10 1607 及以上，x64 | 滚轮翻页、沉浸浏览、卡片模式、旋转、自定义快捷键 | [windows/](windows/) · [使用与构建](windows/README.md) |
+
+两个客户端独立运行。照片和审片记录保存在本机，不需要账号，进度不跨设备同步。
+
+## 从浏览到整理
+
+| 操作 | Android | Windows 默认按键 |
+| --- | --- | --- |
+| 上一张 / 下一张 | 右滑 / 左滑 | ← / → 或鼠标滚轮 |
+| 加入金色组 | 上滑 | ↑ |
+| 加入紫色组 | 下滑 | ↓ |
+| 取消标记 / 换组 | 再滑同一方向 / 滑相反方向 | 再按同一方向 / 按相反方向 |
+| 放大查看 | 双击或双指缩放 | 双击或空格 |
+| 隐藏界面 | 轻点照片收起工具栏 | Tab 进入沉浸模式 |
+| 分组整理 | 点进度栏或「分组」 | Enter |
+
+进度条区分 **金色组、紫色组、已审未标记、未审核**。成功显示后停留约半秒，或显示后翻页，照片就会计入已审。预加载和邻图预览不改变审核状态。
+
+整理时，三个已审组默认全部保留。选择要移走的组后，可以逐张复核、排除例外，再确认操作。**未审核的照片始终留在原处。**
+
+- **Android** 通过系统确认将选中的照片移入回收站。
+- **Windows** 将选中的文件移到原目录下的 `LightPick_待删_日期_时间` 子文件夹。需要恢复时，把文件移回原目录并按 F5 刷新。
+
+<details>
+<summary>查看 Android 分组处理界面</summary>
+
+<p align="center">
+  <img src="android/docs/group-review.png" width="300" alt="Android 分组处理示例，金色组保留，紫色组和未标记组待删，未审核照片不参与处理">
+</p>
+
+</details>
+
+## 图片与隐私
+
+- Android 通过 MediaStore 读取已授权的本地图片，格式支持取决于设备。
+- Windows 支持 JPEG、PNG、HEIC、WebP、GIF、BMP、TIFF 等常见格式。常见 HEIC 和 WebP 使用内置解码器，部分格式需要系统解码器。Windows 版跳过相机 RAW 文件和子文件夹。
+- 打标不会改写原图。Windows 的旋转角度单独保存在本地，原图像素和 EXIF 保持不变。
+
+## 从源码构建
+
+以下命令从仓库根目录执行。两个平台可以分别构建。
+
+### Android
+
+使用 JDK 17 和 Android SDK 35。用 Android Studio 打开 [android/](android/)，或配置好 `ANDROID_HOME` 后在 PowerShell 运行以下命令。
+
+```powershell
+.\android\gradlew.bat -p android :app:assembleDebug
+```
+
+在 Linux 或 macOS 上可运行以下命令。
+
+```sh
+sh android/gradlew -p android :app:assembleDebug
+```
+
+调试 APK 输出到 `android/app/build/outputs/apk/debug/`。首次构建需要下载 Gradle 和依赖。升级已有安装前，请先确认签名一致，卸载会清除本机进度。
+
+### Windows
+
+使用 Linux 或 WSL，准备 MinGW-w64 x64 POSIX 线程工具链、CMake、Ninja、Bash 和 tar。第三方解码库的源码包已随仓库提供。
+
+```sh
+bash windows/build-linux.sh
+```
+
+构建结果为 `windows/LightPick-Windows-1.3.exe`，可在 Windows x64 上直接运行。
+
+## 开发与测试
+
+- [Android 测试与项目结构](android/README.md#二次开发) 包含分组逻辑、手势、进度恢复和旧版记录迁移测试。
+- [Windows 构建与测试](windows/README.md#从源码构建和测试) 包含文件筛选、批量移动、旋转、快捷键和图片解码测试。
+- Windows 版使用 libheif、libde265 和 libwebp。第三方许可见 [THIRD-PARTY.txt](windows/THIRD-PARTY.txt) 和各依赖源码包中的 `COPYING`。
